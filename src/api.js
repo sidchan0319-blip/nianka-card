@@ -78,7 +78,7 @@ async function pump(url, body, onEvent, signal) {
         } catch {
           continue; // 半截的行，忽略
         }
-        if (ev.e === "error") throw new ApiError(ev.message, ev.code);
+        if (ev.e === "error") throw new ApiError(ev.message, ev.code, ev.title ? { title: String(ev.title).slice(0, 40) } : {});
         if (ev.e === "result") {
           // demo 标记挂在事件上；结果如果是对象就并进去，界面靠它决定怎么说
           result = ev.data && typeof ev.data === "object" && !Array.isArray(ev.data) ? { ...ev.data, demo: Boolean(ev.demo) } : ev.data;

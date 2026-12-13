@@ -102,7 +102,9 @@ function home() {
               ? h("p", { class: "fine", text: "截图、照片都可以。拖进来，或直接粘贴也行。" })
               : mode === "none"
                 ? h("p", { class: "fine mode-note", role: "note" }, icon("warn", 15), "暂时连不上服务器，稍后刷新再试。")
-                : h("p", { class: "fine mode-note is-demo", role: "note" }, icon("image", 15), "当前是演示模式：先用内置示例走一遍完整流程。接上智谱 GLM 接口后，就能识别你自己的截图和照片。");
+                : mode === "down"
+                  ? h("p", { class: "fine mode-note is-demo", role: "note" }, icon("warn", 15), "AI 的额度暂时用完了，稍后会自动恢复。先用内置示例走一遍完整流程。")
+                  : h("p", { class: "fine mode-note is-demo", role: "note" }, icon("image", 15), "当前是演示模式：先用内置示例走一遍完整流程。接上智谱 GLM 接口后，就能识别你自己的截图和照片。");
           return [h("div", { class: "hero-actions" }, demo ? [sample, upload] : [upload, sample]), note];
         })(),
       ),

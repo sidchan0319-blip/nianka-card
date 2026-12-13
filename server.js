@@ -16,9 +16,11 @@
 //   ZHIPU_TOTAL_MS    一次识别（不含整理成亮点）最多花多久，默认 240000；到点就不再发起新的识别，用已经认出来的继续
 //   TRUST_PROXY       设为 1 时从转发头取访客 IP（经过网关、反向代理的线上环境必须开，否则所有人共用一个限流名额）
 //   TRUSTED_PROXY_HOPS 本服务和公网之间隔了几层自己人的代理，默认 1。X-Forwarded-For 从右往左数到这一层就是访客 IP
+//   TRUST_CF_CONNECTING_IP  只有站点架在 Cloudflare 后面（比如走 Cloudflare 通道）时才设为 1，这时优先用 CF-Connecting-IP。别的平台不设，否则访客伪造这个头就能绕过限流
 //   MAX_INFLIGHT      同时处理多少个识别请求，默认 3；超出的直接请对方稍后再试，保护小内存主机
 //   MAX_ANALYZE_PER_DAY  全站每天最多做多少次 AI 识别，默认 600；设为 0 不限制。防止有人刷额度
 //   SHOW_CLIENT_IP    设为 1 时 /api/status 会回显访客自己的 IP，只用于上线时核对限流取到的 IP 对不对，平时不设
+//   AI_DOWN_MS        智谱那边报「额度用完」「Key 失效」这类硬错误后，站点退回演示模式多久，默认 600000（10 分钟）。到点自动恢复，再用真实识别试一次
 //
 // 隐私：图片只在一次请求的内存里经过，不落盘、不写日志；识别完成后只保留打码过的文字。
 import http from "node:http";
@@ -95,14 +97,15 @@ async function readJsonBody(req) {
 }
 
 const PROXY_HOPS = Math.max(1, Number(process.env.TRUSTED_PROXY_HOPS || 1));
+// CF-Connecting-IP 只有站点确实架在 Cloudflare 后面时才可信（那时客户端伪造不了）。别的托管平台上访客可以随便写这个头，所以默认不采信
+const TRUST_CF = process.env.TRUST_CF_CONNECTING_IP === "1";
 // 访客 IP：直连时就是连接来源；经过代理时所有连接都来自代理，必须从转发头里取真实 IP（默认不信任，由 TRUST_PROXY 打开）
 function clientIp(req) {
   let ip = req.socket.remoteAddress || "unknown";
   if (process.env.TRUST_PROXY === "1") {
-    const ok = (v) => /^[\da-fA-F:.]{3,64}$/.test(v);
-    // Cloudflare 的通道会带 CF-Connecting-IP，这个头客户端伪造不了，最可信
-    const cf = String(req.headers["cf-connecting-ip"] || "").trim();
-    // 其余代理（Render、nginx 等）把真实访客 IP 追加在 X-Forwarded-For 的末尾，从右往左数。
+    const ok = (v) => typeof v === "string" && /^[\da-fA-F:.]{3,64}$/.test(v);
+    const cf = TRUST_CF ? String(req.headers["cf-connecting-ip"] || "").trim() : "";
+    // 其余代理（Railway、nginx 等）把真实访客 IP 追加在 X-Forwarded-For 的末尾，从右往左数。
     // 不能取第一段：那一段是访客自己就能乱写的，取它等于让人随便换个 IP 绕过限流
     const list = String(req.headers["x-forwarded-for"] || "").split(",").map((s) => s.trim());
     for (const v of [cf, list[list.length - PROXY_HOPS]]) if (ok(v)) { ip = v; break; }
@@ -184,6 +187,15 @@ function watchClose(res, closed) {
 const FATAL_STATUS = new Set([401, 403, 404]);
 const FATAL_CODE = new Set(["1002", "1003", "1004", "1113", "1211"]);
 const isFatal = (e) => FATAL_STATUS.has(e.status) || FATAL_CODE.has(String(e.code));
+// 撞上这类错误（最常见的是额度用完）后，先让站点退回演示模式一阵子，到点再自动恢复试探。
+// 否则额度一用完，每个访客上传完都要撞在同一个错误上
+const AI_DOWN_MS = Math.max(30e3, Number(process.env.AI_DOWN_MS || 10 * 60e3));
+let aiDownUntil = 0;
+const markAiDown = (e) => {
+  if (isFatal(e)) aiDownUntil = Date.now() + AI_DOWN_MS;
+};
+// 真实识别可用：配了 Key，而且最近没有撞上「额度用完」这类硬错误
+const aiReady = () => hasKey() && Date.now() >= aiDownUntil;
 const MAX_INFLIGHT = Math.max(1, Number(process.env.MAX_INFLIGHT || 3));
 let inflight = 0;
 // 一次识别的总时长：网关通常在 300 秒左右切断连接，所以到点就停，用已经认出来的图继续往下做
@@ -228,10 +240,15 @@ async function analyze(req, res) {
     send({ e: "stage", stage: "upload", total: images.length });
     await sleep(250);
 
-    if (!hasKey()) {
+    if (!aiReady()) {
       const items = demoItems(images);
       if (!items) {
-        return send({ e: "error", code: "demo_unavailable", message: "AI 识别还没有开通（当前是演示模式），只能用内置示例走一遍流程。你自己的图片不会被分析，也不会被保存。" });
+        // 两种原因分开说：没配 Key，或者配了但智谱那边暂时用不了（额度用完、Key 失效等）
+        return send(
+          hasKey()
+            ? { e: "error", code: "demo_unavailable", title: "AI 暂时用不了", message: "AI 的额度暂时用完了，过一会儿再来。现在可以先用内置示例走一遍流程。你自己的图片不会被分析，也不会被保存。" }
+            : { e: "error", code: "demo_unavailable", message: "AI 识别还没有开通（当前是演示模式），只能用内置示例走一遍流程。你自己的图片不会被分析，也不会被保存。" },
+        );
       }
       for (let i = 0; i < images.length && !closed.value; i++) {
         await sleep(170);
@@ -304,6 +321,7 @@ async function analyze(req, res) {
     }
     send({ e: "result", demo: false, data: maskObject({ ...result, items: ok }) });
   } catch (e) {
+    markAiDown(e);
     send({ e: "error", code: e.code || "failed", message: e.message || "识别过程出了点问题" });
   }
 }
@@ -392,7 +410,7 @@ async function design(req, res) {
     const photoCount = Number.isInteger(body.photoCount) ? body.photoCount : 0;
     send({ e: "stage", stage: "design", label: scope === "card" ? "正在换一种设计……" : "正在为每一页做设计……" });
 
-    if (!hasKey()) {
+    if (!aiReady()) {
       await sleep(scope === "card" ? 700 : 2200);
       if (closed.value) return;
       const included = new Set(highlights.map((h) => h.id));
@@ -439,6 +457,7 @@ async function design(req, res) {
     const masked = maskObject({ theme: data.theme || {}, cards });
     send({ e: "result", demo: false, data: { ...masked, issues: unverifiedNumbers(masked.cards, { highlights, connections: body.connections || [], note: body.note, numbers: factNumbers }) } });
   } catch (e) {
+    markAiDown(e);
     send({ e: "error", code: e.code || "failed", message: e.message || "设计过程出了点问题" });
   }
 }
@@ -455,14 +474,14 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && pathname === "/api/status") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     const debugIp = process.env.SHOW_CLIENT_IP === "1" ? { clientIp: clientIp(req) } : {}; // 排查限流时临时打开，只回显访客自己的 IP
-    return res.end(JSON.stringify({ ok: true, ai: hasKey() ? "ok" : "demo", model: MODEL, limits: { maxImages: MAX_IMAGES, analyzePerHour: hasKey() ? RATE.analyze : RATE.analyzeDemo }, sampleCount: SAMPLE_IMAGES.length, sampleNote: SAMPLE_NOTE, ...debugIp }));
+    return res.end(JSON.stringify({ ok: true, ai: aiReady() ? "ok" : hasKey() ? "down" : "demo", model: MODEL, limits: { maxImages: MAX_IMAGES, analyzePerHour: aiReady() ? RATE.analyze : RATE.analyzeDemo }, sampleCount: SAMPLE_IMAGES.length, sampleNote: SAMPLE_NOTE, ...debugIp }));
   }
   if (req.method === "POST" && pathname === "/api/analyze") {
     try {
       // 三道闸都在 try 里：任何一道拦下，都要给对方一个明确的答复，不能让请求挂着
       if (inflight >= MAX_INFLIGHT) throw new HttpError(429, "busy", "现在体验的人有点多，稍等几秒再试一次。");
-      rateLimit(`analyze:${clientIp(req)}`, hasKey() ? RATE.analyze : RATE.analyzeDemo);
-      if (hasKey()) dailyBudget();
+      rateLimit(`analyze:${clientIp(req)}`, aiReady() ? RATE.analyze : RATE.analyzeDemo);
+      if (aiReady()) dailyBudget();
     } catch (e) {
       res.writeHead(e.status, { "Content-Type": "application/json; charset=utf-8" });
       return res.end(JSON.stringify({ message: e.message, code: e.code }));

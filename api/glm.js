@@ -42,13 +42,18 @@ export const TIMEOUT = Math.max(1000, Number(process.env.ZHIPU_TIMEOUT_MS || 150
 const FRIENDLY = [
   [/401|令牌|api ?key|认证|unauthor/i, "智谱 API Key 无效或已过期，请检查服务端的 ZHIPU_API_KEY。"],
   [/429|1302|1305|限流|并发|频率/i, "智谱接口请求过于频繁，稍等几秒再试。"],
-  [/1113|余额|欠费|arrear/i, "智谱账户额度不足，请前往开放平台充值或领取资源包。"],
   [/1211|模型不存在|model.*not/i, `模型 ${MODEL} 不可用，请检查 ZHIPU_MODEL 配置。`],
   [/content.?filter|敏感|1301/i, "内容没有通过模型的安全检查，换一些素材再试。"],
 ];
+// 额度不足：给访客看的话不提后台怎么充值，具体怎么办记在服务端日志里
+export const ARREARS_MESSAGE = "AI 的额度暂时用完了，过一会儿再来试试。";
+export const ARREARS_DETAIL = "智谱账户额度不足或没有可用的资源包（错误码 1113）。请到智谱开放平台充值或领取资源包。";
 
 function friendly(err, bodyText) {
-  // 限流（429）仍然可以等一下重试，所以 retryable 照原样带过去
+  const text = `${err.code ?? ""} ${err.message} ${bodyText || ""}`;
+  // 先认错误码再看文字：额度不足（1113）返回的状态码也是 429，不能报成「请求过于频繁」
+  if (String(err.code) === "1113" || /1113|余额|欠费|arrear/i.test(text)) return new GlmError(ARREARS_MESSAGE, { status: err.status, code: "1113", retryable: false });
+  // 其余限流（429）仍然可以等一下重试，所以 retryable 照原样带过去
   for (const [re, msg] of FRIENDLY) if (re.test(`${err.message} ${bodyText || ""}`)) return new GlmError(msg, { status: err.status, code: err.code, retryable: err.retryable });
   return err;
 }
@@ -90,6 +95,9 @@ async function once(messages, opts) {
     } catch {
       /* 非 JSON 错误体，保留原文 */
     }
+    // 只记状态码、错误码和接口自己的说明，不记请求内容
+    console.warn(`智谱接口返回 ${res.status}${code ? `（错误码 ${code}）` : ""}：${String(message).slice(0, 200)}`);
+    if (code === "1113") console.warn(ARREARS_DETAIL);
     throw friendly(new GlmError(`智谱接口返回 ${res.status}：${message}`, { status: res.status, code, retryable: res.status === 429 || res.status >= 500 }), text);
   }
   let data;
@@ -112,7 +120,7 @@ export async function chat(messages, { json = true, temperature = 0.7, maxTokens
   if (signal?.aborted) throw new GlmError("请求已取消", { code: "aborted" });
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const content = await once(messages, { json, temperature, maxTokens, timeoutMs, fetchImpl, effort });
+      const content = await once(messages, { json, temperature, maxTokens, timeoutMs, fetchImpl, effort, signal });
       return json ? extractJson(content) : content;
     } catch (e) {
       last = e;

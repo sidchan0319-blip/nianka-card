@@ -225,7 +225,7 @@ function progressView({ title, steps, demoNote = "" }) {
       errBox.hidden = false;
       const sampleOnly = e.code === "demo_unavailable";
       errBox.replaceChildren(
-        h("h3", { text: sampleOnly ? "AI 识别还没有开通" : "出了点问题" }),
+        h("h3", { text: e.title || (sampleOnly ? "AI 识别还没有开通" : "出了点问题") }),
         h("p", { text: e.message || "请再试一次。" }),
         h("div", { class: "row" },
           sampleOnly ? button("用示例走一遍", { variant: "primary", onClick: () => startSample() }) : button("重试", { variant: "primary", onClick: () => window.dispatchEvent(new CustomEvent("flow:retry")) }),
