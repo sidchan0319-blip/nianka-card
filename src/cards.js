@@ -4,10 +4,10 @@ import { h, fmt, normalizePalette, rgbCss } from "./util.js";
 export const CARD_W = 480;
 export const CARD_H = { "3:4": 640, "9:16": 853.3333 };
 export const EXPORT_PX = { "3:4": { w: 1440, h: 1920 }, "9:16": { w: 1080, h: 1920 } };
-export const LAYOUTS = ["cover", "stat", "ranking", "timeline", "route", "photo", "collage", "editorial", "quote", "split", "tiles", "identity"];
+export const LAYOUTS = ["cover", "stat", "ranking", "timeline", "route", "photo", "collage", "editorial", "quote", "split", "tiles", "identity", "fortune"];
 const FALLBACK = { paper: [243, 238, 228], ink: [27, 26, 24], accent: [216, 64, 44] };
 // 版式的中文名，编辑面板里给普通人看
-export const LAYOUT_LABEL = { cover: "封面 · 寄给自己的信", stat: "超大数字", ranking: "榜单", timeline: "月度柱状", route: "路线图", photo: "整幅照片", collage: "照片拼贴", editorial: "杂志页", quote: "纯文字", split: "两次重合", tiles: "年度图鉴", identity: "年度身份卡" };
+export const LAYOUT_LABEL = { cover: "封面 · 寄给自己的信", stat: "超大数字", ranking: "榜单", timeline: "月度柱状", route: "路线图", photo: "整幅照片", collage: "照片拼贴", editorial: "杂志页", quote: "纯文字", split: "两次重合", tiles: "年度图鉴", identity: "年度身份卡", fortune: "猜你喜欢 · 最后一签" };
 
 // 每种版式可编辑的字段（整理台 -> 编辑面板用）
 export const FIELDS = {
@@ -23,6 +23,8 @@ export const FIELDS = {
   split: ["eyebrow", "blocks", "body", "sourceLabel"],
   tiles: ["eyebrow", "title", "tiles"],
   identity: ["eyebrow", "lines", "stats", "keywords", "body"],
+  // 签卡上的推荐由这次认出来的类别决定，整理台里只能改小标签和标题
+  fortune: ["eyebrow", "title"],
 };
 
 export function applyPalette(el, palette) {
@@ -67,6 +69,8 @@ export function normalizeCard(c = {}) {
   if (Array.isArray(out.tiles)) out.tiles = out.tiles.filter((t) => t && t.v).slice(0, 4);
   if (Array.isArray(out.stats)) out.stats = out.stats.filter((t) => t && t.v).slice(0, 4);
   if (Array.isArray(out.keywords)) out.keywords = out.keywords.filter(Boolean).slice(0, 5);
+  if (out.layout === "fortune")
+    out.groups = (Array.isArray(out.groups) ? out.groups : []).filter((g) => g && Array.isArray(g.candidates) && g.candidates.some((x) => x && x.title)).map((g) => ({ ...g, candidates: g.candidates.filter((x) => x && x.title), current: Number.isInteger(g.current) ? g.current : 0 }));
   return out;
 }
 
@@ -87,6 +91,25 @@ function foot(c, ctx, page, total) {
     h("span", { class: "pg micro", text: ctx?.page == null ? "" : `${page} / ${total}` }),
   );
 }
+
+// 邮戳：封面用；翻卡里的装饰和「盖章」反馈用的是同一个
+export function postmarkSvg() {
+  return h(
+    "svg:svg",
+    { viewBox: "0 0 150 74", fill: "none" },
+    h("svg:circle", { cx: 37, cy: 37, r: 34, stroke: "var(--ink)", "stroke-width": 2 }),
+    h("svg:circle", { cx: 37, cy: 37, r: 26, stroke: "var(--ink)", "stroke-width": 1.2 }),
+    h("svg:text", { x: 37, y: 35, "text-anchor": "middle", "font-size": 14, fill: "var(--ink)" }, "2026"),
+    h("svg:text", { x: 37, y: 50, "text-anchor": "middle", "font-size": 9, "letter-spacing": 1, fill: "var(--ink)" }, "12.31"),
+    [14, 28, 42].map((y) => h("svg:path", { d: `M80 ${y} q 9 -7 18 0 t 18 0 t 18 0 t 18 0`, stroke: "var(--ink)", "stroke-width": 1.6 })),
+  );
+}
+const postmark = (cls, i) => {
+  const svg = postmarkSvg();
+  svg.setAttribute("class", cls);
+  svg.style.setProperty("--i", String(i));
+  return svg;
+};
 
 function motif(c) {
   const m = c.motif && c.motif !== "none" ? c.motif : null;
@@ -131,14 +154,7 @@ B.cover = (c, ctx, page, total) =>
         h("div", { class: "addr rv", style: { "--i": "0" } }, h("span", { class: "micro", text: "TO" }), h("b", { text: c.to || "明年的我" })),
         h("div", { class: "addr rv", style: { "--i": "1" } }, h("span", { class: "micro", text: "FROM" }), h("b", { text: c.from || "这一年的我" })),
         h("div", { class: "stamp rv", style: { "--i": "2" } }, h("span", { class: "y", text: "2026" }), h("span", { class: "s", text: "年度贺卡" })),
-        h(
-          "svg:svg", { class: "postmark rv", style: { "--i": "3" }, viewBox: "0 0 150 74", fill: "none" },
-          h("svg:circle", { cx: 37, cy: 37, r: 34, stroke: "var(--ink)", "stroke-width": 2 }),
-          h("svg:circle", { cx: 37, cy: 37, r: 26, stroke: "var(--ink)", "stroke-width": 1.2 }),
-          h("svg:text", { x: 37, y: 35, "text-anchor": "middle", "font-size": 14, fill: "var(--ink)" }, "2026"),
-          h("svg:text", { x: 37, y: 50, "text-anchor": "middle", "font-size": 9, "letter-spacing": 1, fill: "var(--ink)" }, "12.31"),
-          [14, 28, 42].map((y) => h("svg:path", { d: `M80 ${y} q 9 -7 18 0 t 18 0 t 18 0 t 18 0`, stroke: "var(--ink)", "stroke-width": 1.6 })),
-        ),
+        postmark("postmark rv", 3),
       ),
       h(
         "div",
@@ -362,7 +378,7 @@ B.collage = (c, ctx, page, total) => {
         const s = SLOTS[idx.length][k];
         return h(
           "figure",
-          { class: "print", "data-slot": k, style: { left: `${s.x}px`, top: `${s.y}px`, width: `${s.w}px`, height: `${s.h}px`, transform: `rotate(${s.r}deg)`, "z-index": String(k + 1) } },
+          { class: "print", "data-slot": k, style: { left: `${s.x}px`, top: `${s.y}px`, width: `${s.w}px`, height: `${s.h}px`, transform: `translate(var(--mx, 0px), var(--my, 0px)) rotate(${s.r}deg)`, "z-index": String(k + 1) } },
           h("div", { class: "im" }, img(ctx, i)),
           c.captions?.[k] ? h("figcaption", { class: "cap", text: c.captions[k] }) : null,
         );
@@ -459,6 +475,79 @@ B.identity = (c, ctx, page, total) => {
     ),
     c.keywords?.length ? h("div", rv(6, { class: "kw" }), c.keywords.map((k) => h("span", { text: k }))) : null,
     c.body ? h("p", rv(7, { class: "sum" }), c.body) : null,
+    foot(c, ctx, page, total),
+  );
+};
+
+// ---------- 最后一签：猜你喜欢 ----------
+// 推荐、仪式、互动项都在 spec 里（由 fortune.js 按这次的种子和认出来的类别生成），这里只负责画。
+// 揭开之前用一层仪式盖住结果；静态展示（整理台、导出）跳过仪式，直接是揭开后的样子。
+const at = (arr, i) => arr[((i % arr.length) + arr.length) % arr.length];
+
+export function fortuneRow(spec, gi, interactive) {
+  const g = spec.groups?.[gi];
+  const cur = g?.candidates?.length ? at(g.candidates, g.current) : null;
+  if (!cur) return null;
+  const act = (name, text, on) => h("button", { type: "button", "data-ft": name, "data-g": String(gi), "data-dent": "", "aria-pressed": on ? "true" : null }, text);
+  return h(
+    "div",
+    rv(gi + 2, { class: "ft-row" }),
+    h("span", { class: "ft-kind", text: g.kind }),
+    interactive
+      ? h("div", { class: "ft-act" }, act("like", cur.liked ? "已喜欢" : "喜欢", cur.liked), g.candidates.length > 1 ? act("swap", "换一个") : null)
+      : cur.liked
+        ? h("span", { class: "ft-liked", text: "已喜欢" }) // 导出和整理台里没有按钮，喜欢过的留一个小标记
+        : null,
+    h(
+      "div",
+      { class: "ft-main" },
+      h("b", { class: "ft-title", text: cur.title }),
+      cur.creator || cur.year ? h("span", { class: "ft-meta", text: [cur.creator, cur.year].filter(Boolean).join(" · ") }) : null,
+      cur.reason ? h("span", { class: "ft-reason", text: cur.reason }) : null,
+    ),
+  );
+}
+
+function fortuneRitual(c) {
+  const sig = `№ ${c.signature || ""}`.trim();
+  if (c.ritual === "scratch")
+    return h("div", { class: "ft-ritual ft-scratch", "data-ritual": "scratch", "aria-label": "刮开看看" }, h("button", { type: "button", class: "ft-skip", "data-dent": "", "data-skip": "", text: "直接揭开" }));
+  if (c.ritual === "shake")
+    return h(
+      "div",
+      { class: "ft-ritual ft-shake", "data-ritual": "shake", tabindex: "0", role: "button", "aria-label": "摇一摇，揭开" },
+      h("div", { class: "ft-stick" }, h("span", { class: "cap", text: "签" }), h("span", { class: "tail", text: sig })),
+      h("b", { class: "ft-hint", text: "摇一摇，揭开这一签" }),
+      h("span", { class: "micro", text: "长按也可以" }),
+      h("button", { type: "button", class: "ft-skip", "data-dent": "", "data-skip": "", text: "摇不了？点这里" }),
+    );
+  return h(
+    "div",
+    { class: "ft-ritual ft-draw", "data-ritual": "draw", tabindex: "0", role: "button", "aria-label": "抽一张" },
+    h("i", { class: "ft-under u2" }),
+    h("i", { class: "ft-under u1" }),
+    h("div", { class: "ft-back" }, h("span", { class: "ft-sig", text: sig }), h("b", { text: "按住，抽一张" }), h("span", { class: "micro", text: "松手揭开" })),
+  );
+}
+
+B.fortune = (c, ctx, page, total) => {
+  const live = Boolean(ctx.animate) && !c.revealed;
+  const groups = c.groups || [];
+  return h(
+    "div",
+    { class: `cin${live ? " ft-wait" : ""}` },
+    eyebrow(c, 0),
+    c.title ? h("h2", { ...rv(1, { class: "h-display" }), "data-maxl": "2" }, c.title) : null,
+    h(
+      "div",
+      { class: "ft-body" },
+      h(
+        "div",
+        { class: "ft-list", "data-n": String(Math.min(6, groups.length)) },
+        groups.length ? groups.map((_, gi) => fortuneRow(c, gi, live)).filter(Boolean) : h("p", { class: "ft-empty", text: "这次的素材里，没有认出可以推荐的类别。" }),
+      ),
+      live ? fortuneRitual(c) : null,
+    ),
     foot(c, ctx, page, total),
   );
 };
@@ -587,7 +676,7 @@ function placeTrack(el) {
   svg.style.transformOrigin = `50% ${center}px`;
   if (bandH >= 56) {
     const s = Math.max(0.3, Math.min(1, (bandH - 8) / (c1 - c0)));
-    svg.style.transform = `translateY(${(bandTop + bandH / 2 - center).toFixed(1)}px) scaleY(${s.toFixed(3)})`;
+    svg.style.transform = `translate(var(--mx, 0px), var(--my, 0px), 0) translateY(${(bandTop + bandH / 2 - center).toFixed(1)}px) scaleY(${s.toFixed(3)})`;
     svg.style.opacity = "";
   } else {
     svg.style.transform = "";

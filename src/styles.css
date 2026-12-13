@@ -288,6 +288,8 @@ textarea.in { resize: vertical; min-height: 44px; }
 .deck::-webkit-scrollbar { display: none; }
 .vpage { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: grid; place-items: center; padding: 92px clamp(16px, 5vw, 64px) 60px; }
 .vpage-inner { width: 100%; perspective: 1500px; }
+/* 这一轮开了视差时，当前这张卡的缩放框跟着指针转（幅度是首页的一半） */
+.deck .frame.has-parallax { transition: transform .45s var(--ease); }
 .vpage .card { will-change: transform, opacity; box-shadow: 0 34px 80px rgba(0,0,0,.52); }
 .hud { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 3; padding: calc(env(safe-area-inset-top) + 10px) 14px 0; pointer-events: none; }
 .hud-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; pointer-events: auto; }

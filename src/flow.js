@@ -6,6 +6,8 @@ import { button, icon, toast, sheet, lightbox, maskStyle } from "./ui.js";
 import { addFiles, loadSample, removeImage, ImageError } from "./upload.js";
 import { analyze, design, ApiError } from "./api.js";
 import { SAMPLE_IMAGES, SAMPLE_NOTE } from "../shared/demo-data.js";
+import { buildFortune, freshSeed } from "./fortune.js";
+import { writeProfile } from "./profile.js";
 
 const demo = () => state.status?.ai !== "ok";
 
@@ -307,9 +309,16 @@ export async function runDesign() {
     view.set(1, "done");
     view.say("做好了。");
     for (const c of data.cards || []) c.hidden = false;
-    setState({ plan: { ...data, demo: Boolean(data.demo) }, exported: false });
+    // 每次生成抽一个种子：入场动效、装饰、签卡的仪式和互动项都从它来，浏览这一套时不变。
+    // 设计结果有几张就是几张，末尾固定再追加一张签卡（不假设有身份卡，也不改章节和顺序）
+    const seed = freshSeed();
+    const cards = [...(data.cards || [])];
+    const plan = { ...data, cards, demo: Boolean(data.demo) };
+    cards.push(buildFortune(seed, plan));
+    setState({ plan, exported: false, seed });
+    writeProfile(); // 画像跟着每次生成写进本机，逐年累积
     await sleep(350);
-    return data;
+    return plan;
   } catch (e) {
     view.fail(e);
     return null;

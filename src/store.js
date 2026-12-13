@@ -9,6 +9,7 @@ export const state = {
   analysis: null, // 识别 + 整理结果：{ items, highlights, connections, warnings, demo }
   plan: null, // 设计方案：{ theme, cards, demo }
   ratio: "3:4",
+  seed: 0, // 这一次生成的种子：入场动效、装饰、签卡的仪式和互动项都从它来，浏览同一套时不变
   colophon: true,
   exported: false,
   busy: false,

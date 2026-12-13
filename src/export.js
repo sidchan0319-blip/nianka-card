@@ -15,23 +15,39 @@ function waitImages(el) {
   return Promise.all([...el.querySelectorAll("img")].map((i) => (i.complete && i.naturalWidth ? i.decode().catch(() => {}) : new Promise((r) => ((i.onload = r), (i.onerror = r))))));
 }
 
-// 在屏幕外按 480 宽真实排版一张贺卡，交给调用方去画
-async function withRendered(spec, ratio, fn, pageCtx = {}) {
+// 把一个元素按 480 宽真实排版挂在屏幕外，等图和字体到位，交给调用方去画
+async function withElement(el, fn) {
   await ensureFonts();
   const holder = h("div", { class: "export-stage", "aria-hidden": "true" });
-  // page / total：页脚上的「第几张 / 共几张」，导出的图要和翻卡时看到的一致
-  const el = renderCard(spec, { images: state.images.map((i) => i.dataUrl), masks: state.images.map((i) => i.mask || []), ratio, colophon: state.colophon, animate: false, ...pageCtx });
   holder.append(el);
   document.body.append(holder);
   try {
     await waitImages(el);
     await document.fonts?.ready;
-    fitCard(el);
-    fitCard(el); // 字体到位后再量一次，避免沿用回退字体的宽度
     return await fn(el);
   } finally {
     holder.remove();
   }
+}
+
+// 在屏幕外按 480 宽真实排版一张贺卡，交给调用方去画
+async function withRendered(spec, ratio, fn, pageCtx = {}) {
+  // page / total：页脚上的「第几张 / 共几张」，导出的图要和翻卡时看到的一致
+  const el = renderCard(spec, { images: state.images.map((i) => i.dataUrl), masks: state.images.map((i) => i.mask || []), ratio, colophon: state.colophon, animate: false, ...pageCtx });
+  return withElement(el, async (node) => {
+    fitCard(node);
+    fitCard(node); // 字体到位后再量一次，避免沿用回退字体的宽度
+    return fn(node);
+  });
+}
+
+// 画一页现成的元素（画像 PDF 的页面是拼出来的，不走版式）
+export function elementCanvas(el, scale = 2, prepare = null) {
+  return withElement(el, async (node) => {
+    prepare?.(node);
+    // backgroundColor 会盖掉根元素自己的底色，所以把它自己的纸色传回去
+    return domToCanvas(node, { scale, backgroundColor: getComputedStyle(node).backgroundColor });
+  });
 }
 
 // 单张贺卡 -> Blob。3:4 输出 1440×1920，9:16 输出 1080×1920
@@ -48,7 +64,8 @@ export function cardBlob(spec, { type = "png", ratio = state.ratio, page, total 
 }
 
 export function cardCanvas(spec, ratio, scale = 2, pageCtx = {}) {
-  return withRendered(spec, ratio, (el) => domToCanvas(el, { scale, backgroundColor: "#1c1c1c" }), pageCtx);
+  // 不传 backgroundColor：这个选项会盖掉卡片自己的纸色。圆角外面保持透明，拼长图时露出深色底
+  return withRendered(spec, ratio, (el) => domToCanvas(el, { scale }), pageCtx);
 }
 
 // 长图：按顺序把贺卡拼在一张深色长图上；超过画布上限时自动分成几张，手机上才不会画不出来
@@ -183,10 +200,21 @@ export function openExport({ cards, startIndex = 0, quick = "" } = {}) {
     }
   }, "长图没有拼成功，再试一次");
 
+  // 画像 PDF：页面是现拼的，用到时再加载那个模块
+  const savePdf = () =>
+    guard(async () => {
+      toast("正在生成画像 PDF……");
+      const { saveProfilePdf } = await import("./pdf.js");
+      await saveProfilePdf();
+      setState({ exported: true });
+      s?.close();
+    }, "画像 PDF 没有生成成功，再试一次");
+
   const rows = [
     ["这一张", `${EXPORT_PX[ratio].w} × ${EXPORT_PX[ratio].h}`, "download", saveOne],
     ["全部分开保存", `${list.length} 张，打包成一个 ZIP`, "download", saveAll],
     ["合成一张长图", "按现在的顺序，从上到下", "image", saveLong],
+    ["保存我的年度画像 PDF", "把这一年的倾向存成一册，只存在你自己的设备上", "download", savePdf],
   ];
   const body = h(
     "div",

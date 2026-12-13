@@ -9,6 +9,7 @@ import { renderCard, fitCard } from "./cards.js";
 import { DEMO_PLAN, SAMPLE_IMAGES } from "../shared/demo-data.js";
 import { mountCollect, mountHighlights, startSample, intake } from "./flow.js";
 import { mountViewer, mountGrid } from "./report.js";
+import { parallax } from "./interaction.js";
 
 // ---------- 首页 ----------
 let sampleCache = null;
@@ -63,16 +64,7 @@ function heroStack() {
     window.addEventListener("resize", size);
     requestAnimationFrame(() => stack.classList.add("ready"));
     // 指针设备上给一点视差；触屏没有悬停，只留呼吸感
-    if (matchMedia("(hover:hover) and (pointer:fine)").matches) {
-      box.addEventListener("pointermove", (e) => {
-        const r = box.getBoundingClientRect();
-        const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
-        tilt.style.transform = `rotateX(${(-y * 7).toFixed(2)}deg) rotateY(${(x * 9).toFixed(2)}deg)`;
-        stack.style.setProperty("--px", x.toFixed(3));
-        stack.style.setProperty("--py", y.toFixed(3));
-      });
-      box.addEventListener("pointerleave", () => (tilt.style.transform = ""));
-    }
+    parallax(box, tilt, { rx: 7, ry: 9, vars: stack });
   })();
   return { box, cleanup: () => (alive = false) };
 }

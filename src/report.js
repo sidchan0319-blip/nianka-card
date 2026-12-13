@@ -1,30 +1,38 @@
 // 结果页：全屏翻卡（沉浸浏览）与整理台（编辑、排序、隐藏、导出）
 import { state, setState, visibleCards } from "./store.js";
 import { go } from "./router.js";
-import { h, fmt, deepClone } from "./util.js";
+import { h, fmt, deepClone, prefersReducedMotion } from "./util.js";
 import { button, icon, toast, sheet, cardFrame } from "./ui.js";
 import { animateCard, EXPORT_PX, FIELDS, LAYOUTS, LAYOUT_LABEL } from "./cards.js";
 import { design } from "./api.js";
 import { openExport, cardBlob, shareBlob, fileStem, saveImage } from "./export.js";
+import { mountMotion, planFor } from "./motion.js";
+import { mountInteractions } from "./interaction.js";
+import { reroll } from "./fortune.js";
 
 const images = () => state.images.map((i) => i.dataUrl);
 const pad2 = (n) => String(n).padStart(2, "0");
+const STILL = { dir: 1, mag: 0, ry: 0, rz: 0 }; // 不做动效时，卡片只按原来的方式淡出、缩小
 
 // ---------- 全屏翻卡 ----------
 export function mountViewer(opts = {}) {
   if (!state.plan) return go("home");
   const cards = visibleCards();
   const ratio = state.ratio;
+  const reduce = prefersReducedMotion();
+  const seed = state.seed || 1;
   const deck = h("div", { class: "deck", tabindex: "-1", "aria-label": "年度贺卡，上下滑动翻页" });
   // 上下要留给导航栏和翻页提示；桌面端允许略微放大，不然 480 宽的卡片在大屏上显得小
   const room = () => deck.clientHeight - 150;
   const pages = cards.map((spec, i) => {
-    const fr = cardFrame(spec, { page: i + 1, total: cards.length, animate: true, ratio }, { maxHeight: room, maxScale: 1.2 });
+    const fr = cardFrame(spec, { page: i + 1, total: cards.length, animate: !reduce, ratio }, { maxHeight: room, maxScale: 1.2 });
     const pg = h("section", { class: "vpage", "data-i": i, "aria-label": `第 ${i + 1} 张` }, h("div", { class: "vpage-inner" }, fr.wrap));
     deck.append(pg);
     return { pg, fr, card: fr.card, i, active: false };
   });
   deck.append(endPage(cards.length));
+  // 动效和互动只在全屏翻卡里挂；系统开了「减弱动态效果」，卡片就整张按静态呈现
+  const motion = reduce ? null : mountMotion({ pages, seed, sig: cards.find((c) => c.layout === "fortune")?.signature });
 
   const num = h("span", { class: "hud-num" }, pad2(1));
   const bar = h("i", { class: "hud-bar" });
@@ -50,6 +58,7 @@ export function mountViewer(opts = {}) {
   let raf = 0;
   const layout = () => {
     pages.forEach((p) => p.fr.fit());
+    motion?.place(); // 装饰要避开文字，得等卡片量完尺寸再摆
     update(true);
   };
   let lastIdx = -1, lastAtEnd = false;
@@ -65,11 +74,21 @@ export function mountViewer(opts = {}) {
       const c = (r.top + r.height / 2 - vh / 2) / vh;
       const a = Math.min(1, Math.abs(c));
       p.card.style.opacity = String(1 - a * 0.5);
-      p.card.style.transform = `scale(${(p.fr.scale * (1 - a * 0.08)).toFixed(4)}) translateY(${(c * -5).toFixed(2)}%) rotateX(${(c > 0 ? -c * 4 : c * 2).toFixed(2)}deg)`;
+      // 翻页时卡片往一侧滑、带一点转角：方向和幅度按这次的种子分给每张卡。甩动、回弹的位移（o）也叠在这里
+      const m = reduce ? STILL : planFor(seed, p.i);
+      const o = p.offset || p.fling || null;
+      p.card.style.transform = `${o ? `translate(${o.x.toFixed(1)}px, ${o.y.toFixed(1)}px) rotate(${o.r.toFixed(2)}deg) ` : ""}scale(${(p.fr.scale * (1 - a * 0.08)).toFixed(4)}) translate(${(c * m.dir * m.mag).toFixed(2)}%, ${(c * -5).toFixed(2)}%) rotateX(${(c > 0 ? -c * 4 : c * 2).toFixed(2)}deg) rotateY(${(c * m.dir * m.ry).toFixed(2)}deg) rotateZ(${(c * m.rz).toFixed(2)}deg)`;
+      if (reduce) continue;
       if (a < 0.62 && !p.active) {
         p.active = true;
+        p.card.classList.remove("is-out");
         p.card.classList.add("is-active");
         animateCard(p.card);
+      } else if (a >= 0.8 && p.active) {
+        // 离开画面：元素各自往另一个方向退出去
+        p.active = false;
+        p.card.classList.remove("is-active");
+        p.card.classList.add("is-out");
       }
     }
     const idx = current();
@@ -90,7 +109,7 @@ export function mountViewer(opts = {}) {
   const schedule = () => raf || (raf = requestAnimationFrame(() => update()));
   const jump = (dir) => {
     const idx = Math.min(pages.length, Math.max(0, current() + dir));
-    deck.scrollTo({ top: idx * deck.clientHeight, behavior: "smooth" });
+    deck.scrollTo({ top: idx * deck.clientHeight, behavior: reduce ? "instant" : "smooth" }); // 减弱动态效果时直接跳过去
   };
   const onKey = (e) => {
     const map = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1 };
@@ -101,6 +120,7 @@ export function mountViewer(opts = {}) {
     } else if (e.key === "Escape") go("grid");
   };
   const onResize = () => layout();
+  let ix = null; // 翻卡里的互动，挂上之后离开时统一解绑
   deck.addEventListener("scroll", schedule, { passive: true });
   window.addEventListener("resize", onResize);
   window.addEventListener("keydown", onKey);
@@ -113,10 +133,33 @@ export function mountViewer(opts = {}) {
       update(true);
     }
     deck.focus({ preventScroll: true });
+    if (!reduce) {
+      ix = mountInteractions({ deck, pages, jump, render: update, current });
+      hintOnce();
+    }
+    // 缩放框的观察器会在这一帧末尾再量一次宽度、重写一次缩放；下一帧补一次，翻页的侧滑和转角才不会丢
+    requestAnimationFrame(() => update(true));
   });
+  // 这一轮开了哪些玩法，第一次进来时说一声，省得没人发现。
+  // 等封面进场演完再出，免得两条信息抢同一眼；这期间已经自己往下翻的，不用再教
+  let gone = false, hintT = 0;
+  const hintOnce = () => {
+    const f = cards.find((c) => c.layout === "fortune");
+    if (!f || state.plan.hinted) return;
+    state.plan.hinted = true;
+    hintT = setTimeout(() => {
+      if (gone || current() > 0) return;
+      const fine = matchMedia("(hover:hover) and (pointer:fine)").matches;
+      const word = { draw: "抽一张", scratch: "刮一刮", shake: "摇一摇", fling: "左右甩动翻页", parallax: fine ? "移动指针有视差" : "转动手机有视差", magnet: "小装饰会跟着躲", dent: "按下去有压痕", stamp: "点空白处盖章" };
+      toast([f.ritual, ...(f.interactions || [])].map((k) => word[k]).filter(Boolean).join(" · "), { ms: 4800 });
+    }, 1500);
+  };
   return {
     el,
     cleanup: () => {
+      gone = true;
+      clearTimeout(hintT);
+      ix?.();
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKey);
@@ -128,7 +171,8 @@ export function mountViewer(opts = {}) {
 
 function endPage(total) {
   const cards = visibleCards();
-  const share = cards.find((c) => c.layout === "identity") || cards[cards.length - 1];
+  // 有身份卡就分享身份卡；没有就分享最后一张内容卡（末位固定是签卡，不拿它当分享卡）
+  const share = cards.find((c) => c.layout === "identity") || cards.filter((c) => c.layout !== "fortune").slice(-1)[0];
   return h(
     "section",
     { class: "vpage vpage-end", "aria-label": "翻完了" },
@@ -145,7 +189,16 @@ function endPage(total) {
         button("分享年度身份卡", { variant: "ghost", size: "lg", icon: "share", onClick: async () => {
           if (!share) return;
           const blob = await cardBlob(share, { page: cards.indexOf(share) + 1, total: cards.length });
-          await shareBlob(blob, `${fileStem(cards.length - 1)}.png`);
+          await shareBlob(blob, `${fileStem(cards.indexOf(share))}.png`);
+        } }),
+        button("保存我的年度画像 PDF", { variant: "ghost", size: "lg", icon: "download", onClick: async () => {
+          try {
+            const { saveProfilePdf } = await import("./pdf.js");
+            await saveProfilePdf();
+          } catch (e) {
+            console.error(e);
+            toast(e.message || "画像 PDF 没有生成成功，再试一次", { type: "error", ms: 6000 });
+          }
         } }),
         button("去整理台调整", { variant: "ghost", size: "lg", onClick: () => go("grid") }),
       ),
@@ -185,7 +238,7 @@ export function mountGrid() {
         button("全屏浏览", { icon: "expand", onClick: () => go("viewer") }),
         ratioSeg,
         button("分享卡", { icon: "share", onClick: async () => {
-          const c = cards.find((x) => x.layout === "identity" && !x.hidden) || visibleCards().slice(-1)[0];
+          const c = cards.find((x) => x.layout === "identity" && !x.hidden) || visibleCards().filter((x) => x.layout !== "fortune").slice(-1)[0];
           if (!c) return toast("没有可以分享的贺卡");
           const blob = await cardBlob(c, { page: visibleCards().indexOf(c) + 1, total: visibleCards().length });
           await shareBlob(blob, "2026年度身份卡.png", { title: "我的 2026 年度身份" });
@@ -281,6 +334,12 @@ export function mountGrid() {
   }
   async function redo(c, bar) {
     if (state.busy) return;
+    if (c.layout === "fortune") {
+      // 签卡不调模型：重新抽一次候选，仪式和互动项不变
+      reroll(c);
+      renderAll();
+      return toast("又抽了一签");
+    }
     setState({ busy: true });
     bar.classList.add("busy");
     const n = (c.variant || 0) + 1;
@@ -387,7 +446,8 @@ export function openEditor(card, onSaved) {
       const c = h("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(draft.palette?.[k] || "") ? draft.palette[k] : "#000000", oninput: (e) => ((draft.palette = { ...draft.palette, [k]: e.target.value }), changed()) });
       return h("label", { class: "swatch" }, c, h("span", { text: { paper: "底色", ink: "文字", accent: "强调色" }[k] }));
     }),
-    h("label", { class: "swatch" }, h("select", { class: "in", onchange: (e) => ((draft.layout = e.target.value), drawFields(), changed()) }, LAYOUTS.map((l) => h("option", { value: l, selected: l === draft.layout ? "" : null, text: LAYOUT_LABEL[l] || l }))), h("span", { text: "版式" })),
+    h("label", { class: "swatch" }, h("select", { class: "in", onchange: (e) => ((draft.layout = e.target.value), drawFields(), changed()) }, // 签卡的内容不来自字段，别的卡不往它那边换；它自己也不往别的版式换
+LAYOUTS.filter((l) => l !== "fortune" || draft.layout === "fortune").map((l) => h("option", { value: l, selected: l === draft.layout ? "" : null, text: LAYOUT_LABEL[l] || l }))), h("span", { text: "版式" })),
   );
   function drawFields() {
     fields.replaceChildren(palette, ...(FIELDS[draft.layout] || []).map((k) => L[k]?.()).filter(Boolean));

@@ -166,6 +166,30 @@ export const DEMO_PLAN = {
   ],
 };
 
+// 演示模式的「猜你喜欢」：作品都真实存在，理由对应示例里的亮点（basis 是亮点 id）。
+export const DEMO_RECOMMENDATION = {
+  音乐: [
+    { title: "冀西南林路行", creator: "万能青年旅店", year: 2020, reason: "你的年度歌手是万能青年旅店，这是他们的第二张专辑。", basis: ["h2"] },
+    { title: "瓦合", creator: "草东没有派对", year: 2023, reason: "《山海》在你的年度歌曲里，这是草东的第二张专辑。", basis: ["h2"] },
+    { title: "猎户星座", creator: "朴树", year: 2017, reason: "你听了 141 次《New Boy》，朴树后来还有这一张。", basis: ["h2"] },
+  ],
+  出行: [
+    { title: "在路上", creator: "杰克·凯鲁亚克", year: 1957, reason: "8 月你一个人开了 2,412 公里，这本写的也是一个人上路。", basis: ["h6"] },
+    { title: "看不见的城市", creator: "伊塔洛·卡尔维诺", year: 1972, reason: "你今年去了 4 座城市，书里还有更多。", basis: ["h4"] },
+    { title: "撒哈拉的故事", creator: "三毛", year: 1976, reason: "12 月你第一次一个人出国，这本写的是把家安到远方。", basis: ["h11"] },
+  ],
+  运动: [
+    { title: "当我谈跑步时我谈些什么", creator: "村上春树", year: 2007, reason: "你今年跑了 92 次。村上春树把跑步也写成了书。", basis: ["h7"] },
+    { title: "鞋狗", creator: "菲尔·奈特", year: 2016, reason: "你的年度代表物是跑鞋，这是一双跑鞋背后的故事。", basis: ["h7"] },
+    { title: "柏林马拉松", creator: "每年 9 月", year: null, reason: "10 月你跑完了第一个半马，全马可以从这一场开始。", basis: ["h8"] },
+  ],
+  阅读: [
+    { title: "我的二本学生", creator: "黄灯", year: 2020, reason: "你的年度之书是《我在北京送快递》，这本也在写普通人的处境。", basis: ["h9"] },
+    { title: "把自己作为方法", creator: "项飙 · 吴琦", year: 2020, reason: "你一年读完 17 本。这一本是两个人聊出来的。", basis: ["h9"] },
+    { title: "扫地出门", creator: "马修·德斯蒙德", year: 2018, reason: "《我在北京送快递》写的是工作，这本写的是住。", basis: ["h9"] },
+  ],
+};
+
 // 演示模式下的「换一张」：不调模型，按固定顺序换一套配色 / 底纹 / 对齐，只用来演示这个交互本身。
 const ALT = [
   { paper: "#15161A", ink: "#F4F1EA", accent: "#D9FF43" },
