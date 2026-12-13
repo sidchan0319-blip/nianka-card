@@ -18,6 +18,7 @@
 //   TRUSTED_PROXY_HOPS 本服务和公网之间隔了几层自己人的代理，默认 1。X-Forwarded-For 从右往左数到这一层就是访客 IP
 //   MAX_INFLIGHT      同时处理多少个识别请求，默认 3；超出的直接请对方稍后再试，保护小内存主机
 //   MAX_ANALYZE_PER_DAY  全站每天最多做多少次 AI 识别，默认 600；设为 0 不限制。防止有人刷额度
+//   SHOW_CLIENT_IP    设为 1 时 /api/status 会回显访客自己的 IP，只用于上线时核对限流取到的 IP 对不对，平时不设
 //
 // 隐私：图片只在一次请求的内存里经过，不落盘、不写日志；识别完成后只保留打码过的文字。
 import http from "node:http";
@@ -453,7 +454,8 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === "GET" && pathname === "/api/status") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    return res.end(JSON.stringify({ ok: true, ai: hasKey() ? "ok" : "demo", model: MODEL, limits: { maxImages: MAX_IMAGES, analyzePerHour: hasKey() ? RATE.analyze : RATE.analyzeDemo }, sampleCount: SAMPLE_IMAGES.length, sampleNote: SAMPLE_NOTE }));
+    const debugIp = process.env.SHOW_CLIENT_IP === "1" ? { clientIp: clientIp(req) } : {}; // 排查限流时临时打开，只回显访客自己的 IP
+    return res.end(JSON.stringify({ ok: true, ai: hasKey() ? "ok" : "demo", model: MODEL, limits: { maxImages: MAX_IMAGES, analyzePerHour: hasKey() ? RATE.analyze : RATE.analyzeDemo }, sampleCount: SAMPLE_IMAGES.length, sampleNote: SAMPLE_NOTE, ...debugIp }));
   }
   if (req.method === "POST" && pathname === "/api/analyze") {
     try {

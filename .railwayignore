@@ -1,0 +1,8 @@
+# 上传到 Railway 时永远不带上的文件。密钥只在主机的环境变量里，不进代码包。
+.env
+.env.*
+.zcode-site/
+.zcode-site.json
+.git/
+.DS_Store
+node_modules/
