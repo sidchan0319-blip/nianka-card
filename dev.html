@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>贺卡一览 · 开发用</title>
+<link rel="stylesheet" href="src/fonts.css"><link rel="stylesheet" href="src/cards.css">
+<style>
+body{margin:0;background:#232323;font-family:-apple-system,"PingFang SC",sans-serif;color:#ddd;padding:32px}
+.grid{display:grid;grid-template-columns:repeat(5,480px);gap:32px;justify-content:center}
+.card{box-shadow:0 18px 40px rgba(0,0,0,.35)}
+#log{position:fixed;left:0;top:0;right:0;max-height:70px;overflow:hidden;font:10px/1.4 Menlo,monospace;white-space:pre-wrap;color:#9f9;background:rgba(0,0,0,.8);padding:4px 8px;z-index:9;pointer-events:none}
+</style></head><body><div id="log">loading…</div><div class="grid" id="g"></div>
+<script type="module">
+import { renderCard, fitCard } from "./src/cards.js";
+import { ensureFonts } from "./src/util.js";
+import { DEMO_PLAN, SAMPLE_IMAGES } from "./shared/demo-data.js";
+const q = new URLSearchParams(location.search), ratio = q.get("ratio") || "3:4", scale = +(q.get("scale") || 1);
+const imgs = await Promise.all(SAMPLE_IMAGES.map(async (s) => { const r = await fetch("assets/sample/" + s.file); return await r.blob().then(b => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); })); }));
+await ensureFonts(); await document.fonts.ready;
+const g = document.getElementById("g"), log = [];
+DEMO_PLAN.cards.forEach((c, i) => {
+  const el = renderCard(c, { images: imgs, page: i + 1, total: DEMO_PLAN.cards.length, ratio, colophon: false });
+  if (scale !== 1) el.style.transform = `scale(${scale})`;
+  g.append(el);
+  requestAnimationFrame(() => { const r = fitCard(el); log.push(`${i + 1}. ${c.layout}: ${r.notes.join(", ") || "ok"}`); document.getElementById("log").textContent = log.join("\n"); });
+});
+</script></body></html>

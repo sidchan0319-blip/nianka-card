@@ -1,0 +1,212 @@
+/* ============================================================
+   贺卡设计系统
+   逻辑画布固定 480×640（3:4）/ 480×853.33（9:16），页面里按需缩放，导出时按倍率放大。
+   所有颜色来自每张卡自己的配色（由内容决定），这里只放结构与字号。
+   ============================================================ */
+
+.card {
+  --paper: #f3eee4; --ink: #1b1a18; --accent: #d8402c; --accent-ink: #fff;
+  --ink-06: rgba(27,26,24,.06); --ink-10: rgba(27,26,24,.10); --ink-14: rgba(27,26,24,.14);
+  --ink-22: rgba(27,26,24,.22); --ink-45: rgba(27,26,24,.45); --ink-70: rgba(27,26,24,.70); --ink-86: rgba(27,26,24,.86);
+  --f-latin: "Inter", "Helvetica Neue", Arial;
+  --f-cjk: "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "MiSans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --f-display: "Anton", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --f-serif: "Instrument Serif", "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  --f-mono: "IBM Plex Mono", "SF Mono", Menlo, Consolas, monospace;
+  --r-s: 12px; --r-m: 18px; --r-l: 24px; --r-xl: 28px;
+  position: relative; width: 480px; height: 640px; overflow: hidden; isolation: isolate;
+  border-radius: 44px; background: var(--paper); color: var(--ink);
+  font-family: var(--f-latin), var(--f-cjk); font-size: 18px; line-height: 1.5; font-weight: 400;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  user-select: none; -webkit-user-select: none;
+}
+.card.r916 { height: 853.333px; }
+.card *, .card *::before, .card *::after { box-sizing: border-box; }
+.card p, .card h1, .card h2, .card h3 { margin: 0; font-weight: inherit; }
+.card img { display: block; }
+/* 带敏感区域的图：外面套一层，遮挡块按图片实际显示的位置摆放 */
+.imw { display: block; position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; }
+.imw > img { width: 100%; height: 100%; object-fit: cover; }
+.im-mask { position: absolute; z-index: 2; background: #161616; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+.l-tiles .tile.photo .imw { z-index: 0; } /* 压在图块的渐变下面 */
+
+.cin { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; padding: 40px; transform-origin: 50% 50%; }
+
+/* ---------- 基础字级 ---------- */
+.eyebrow { display: flex; align-items: center; gap: 12px; font-family: var(--f-mono); font-size: 12px; font-weight: 500; letter-spacing: .12em; line-height: 1.3; color: var(--ink-86); }
+.eyebrow::before { content: ""; flex: none; width: 18px; height: 2px; border-radius: 2px; background: var(--accent); }
+.align-center .eyebrow { justify-content: center; }
+.align-center .eyebrow::before { display: none; }
+.h-display { font-family: var(--f-latin), var(--f-cjk); font-weight: 600; font-size: 36px; line-height: 1.26; letter-spacing: -.012em; white-space: pre-line; text-wrap: balance; /* 自动换行时两行长度接近，不留孤字 */ }
+.h-big { font-family: var(--f-latin), var(--f-cjk); font-weight: 600; font-size: 50px; line-height: 1.16; letter-spacing: -.02em; text-wrap: balance; }
+.body { font-size: 17px; line-height: 1.62; color: var(--ink-70); white-space: pre-line; }
+.micro { font-family: var(--f-mono); font-size: 11px; font-weight: 400; letter-spacing: .05em; line-height: 1.45; }
+.num { display: block; font-family: var(--f-display); font-weight: 400; line-height: .86; letter-spacing: 0; white-space: nowrap; font-synthesis: none; font-feature-settings: "tnum"; }
+.unit { font-family: var(--f-latin), var(--f-cjk); font-weight: 600; white-space: nowrap; }
+.hl { color: var(--accent); }
+
+/* ---------- 页脚：数据出处 + 页码 ---------- */
+.cf { margin-top: auto; padding-top: 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; border-top: 1px solid var(--ink-14); color: var(--ink-70); }
+.cf .src { min-width: 0; max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cf .pg { flex: none; white-space: nowrap; color: var(--ink-86); }
+
+/* ---------- 底纹 ---------- */
+.motif { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.motif-repeat { display: grid; align-content: start; gap: 0; overflow: hidden; padding: 34px 40px 0 0; }
+.motif-repeat span { font-family: var(--f-display); font-size: 92px; line-height: .9; white-space: nowrap; color: var(--ink-06); }
+.motif-repeat span:nth-child(even) { color: transparent; -webkit-text-stroke: 1px var(--ink-10); }
+.motif-rules { background: repeating-linear-gradient(to bottom, transparent 0 46px, var(--ink-06) 46px 47px); }
+.motif-dots { background-image: radial-gradient(var(--ink-14) 1.3px, transparent 1.4px); background-size: 18px 18px; background-position: 8px 10px; }
+.motif-grid { background-image: linear-gradient(var(--ink-06) 1px, transparent 1px), linear-gradient(90deg, var(--ink-06) 1px, transparent 1px); background-size: 60px 60px; }
+.motif svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* ---------- 封面：一张寄给自己的信封 ---------- */
+.l-cover .cin { padding: 0; }
+.airmail { position: absolute; z-index: 0; left: 0; top: 0; bottom: 0; width: 18px; background: repeating-linear-gradient(-45deg, var(--accent) 0 13px, var(--paper) 13px 26px, var(--ink) 26px 39px, var(--paper) 39px 52px); }
+.cov-in { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; padding: 40px 36px 40px 60px; }
+.cov-top { display: flex; align-items: flex-start; gap: 44px; }
+.addr { min-width: 0; }
+.addr .micro { color: var(--ink-45); letter-spacing: .2em; }
+.addr b { display: block; margin-top: 7px; font-size: 19px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+.stamp { position: relative; margin-left: auto; flex: none; width: 98px; height: 118px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); transform: rotate(6deg); display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 10px 22px rgba(0,0,0,.16); }
+.stamp::before { content: ""; position: absolute; inset: 6px; border: 1.5px dashed currentColor; border-radius: 6px; opacity: .85; }
+.stamp .y { font-family: var(--f-display); font-size: 40px; line-height: 1; }
+.stamp .s { margin-top: 7px; font-size: 9px; font-weight: 600; letter-spacing: .24em; }
+.cov-mid { margin: auto 0; }
+.cov-mid .eyebrow { margin-bottom: 20px; }
+.theme { font-family: var(--f-latin), var(--f-cjk); font-weight: 600; font-size: 60px; line-height: 1.14; letter-spacing: -.028em; white-space: pre-line; text-wrap: balance; }
+.postmark { position: absolute; z-index: 2; left: 262px; top: 112px; width: 150px; height: 74px; opacity: .7; transform: rotate(-11deg); }
+.cov-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.cov-foot .colo { display: block; margin-top: 10px; color: var(--ink-45); }
+.cov-foot .pg { flex: none; white-space: nowrap; }
+
+/* ---------- 超大数字 ---------- */
+.num-wrap { display: flex; align-items: baseline; gap: 14px; max-width: 100%; }
+.num-wrap .num { min-width: 0; }
+.num-wrap.stack { flex-direction: column; align-items: flex-start; gap: 12px; }
+.num-wrap.stack .unit { margin-bottom: 0; font-size: 22px; color: var(--ink-86); }
+.ph-empty { border-radius: inherit; }
+.l-stat .stat-main { margin: auto 0 18px; display: flex; align-items: flex-end; flex-wrap: wrap; column-gap: 14px; }
+.l-stat .unit { margin-bottom: 10px; font-size: 26px; }
+.l-stat .title { margin-bottom: 18px; }
+.l-stat.align-center { text-align: center; }
+.l-stat.align-center .stat-main, .l-stat.align-center .eyebrow { justify-content: center; }
+.l-stat.align-center .cf { text-align: left; }
+.l-stat .eyebrow { margin-bottom: auto; }
+
+/* ---------- 榜单：文字在上，比例条在下 ---------- */
+.l-ranking .rk { margin: auto 0 18px; display: flex; flex-direction: column; gap: 15px; }
+.rk li { display: grid; grid-template-columns: 26px 1fr; grid-template-rows: auto 22px; column-gap: 10px; row-gap: 9px; align-items: center; }
+.rk .no { grid-row: 1 / span 2; align-self: start; padding-top: 5px; font-family: var(--f-mono); font-size: 12px; color: var(--ink-45); }
+.rk .head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.rk .head b { flex: none; max-width: 62%; font-size: 18px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rk .head .by { flex: 1; min-width: 0; font-size: 13px; color: var(--ink-70); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rk .head .val { flex: none; margin-left: auto; font-family: var(--f-display); font-size: 25px; line-height: 1; }
+.rk .head .val i { margin-left: 4px; font-style: normal; font-family: var(--f-latin), var(--f-cjk); font-size: 12px; font-weight: 500; color: var(--ink-70); }
+.rk .track { position: relative; height: 22px; border-radius: 8px; background: var(--ink-06); overflow: hidden; }
+.rk .fill { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w); border-radius: 8px; background: var(--ink); transform-origin: left center; }
+.rk li:first-child .fill { background: var(--accent); }
+
+/* ---------- 时间轴：十二根柱子 ---------- */
+.l-timeline .plot { margin: auto 0 18px; position: relative; display: flex; align-items: flex-end; gap: 8px; height: 322px; padding: 56px 0 26px; background: repeating-linear-gradient(to bottom, transparent 0 59px, var(--ink-06) 59px 60px); background-origin: content-box; background-clip: content-box; }
+.l-timeline .col { position: relative; flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.l-timeline .bar { width: 100%; height: var(--hv); border-radius: 11px; background: var(--ink-14); transform-origin: 50% 100%; }
+.l-timeline .col.hot .bar { background: var(--accent); }
+.l-timeline .m { position: absolute; left: 0; right: 0; bottom: -24px; text-align: center; font-family: var(--f-mono); font-size: 10px; color: var(--ink-45); }
+.l-timeline .v { position: absolute; left: 0; right: 0; bottom: calc(var(--hv) + 7px); text-align: center; font-family: var(--f-mono); font-size: 10px; color: var(--ink-70); white-space: nowrap; }
+.l-timeline .col.hot .v { color: var(--ink); font-weight: 500; }
+.l-timeline .col.hot .m { color: var(--ink); font-weight: 500; }
+.l-timeline .flag { position: absolute; left: 50%; bottom: calc(var(--hv) + 12px); transform: translateX(-50%); z-index: 2; padding: 8px 13px; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: 11px; font-weight: 500; white-space: nowrap; letter-spacing: .02em; }
+.l-timeline .flag.right { left: auto; right: 0; transform: none; }
+.l-timeline .flag.left { left: 0; transform: none; }
+
+/* ---------- 路线：坐标即地图 ---------- */
+.l-route .map { margin: 6px -40px auto; width: 480px; height: 368px; }
+.l-route .map text { font-family: var(--f-mono); fill: var(--ink); }
+.l-route .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 16px; }
+.l-route .legend span { display: flex; align-items: baseline; gap: 7px; font-family: var(--f-mono); font-size: 11px; color: var(--ink-70); }
+.l-route .legend b { font-family: var(--f-latin), var(--f-cjk); font-size: 14px; font-weight: 600; color: var(--ink); }
+
+/* ---------- 整幅照片 + 圆角留言块 ---------- */
+.l-photo .cin { padding: 0; }
+.l-photo .bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+.l-photo .bg img, .l-photo .bg .ph-empty { width: 100%; height: 100%; object-fit: cover; }
+.l-photo .cap { position: relative; z-index: 2; margin: auto 26px 26px 0; width: calc(100% - 78px); padding: 24px 24px 22px; border-radius: 30px; background: var(--paper); color: var(--ink); box-shadow: 0 20px 44px rgba(0,0,0,.22); }
+.l-photo .chip { display: inline-flex; align-items: center; padding: 7px 14px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-family: var(--f-mono); font-size: 11px; font-weight: 500; letter-spacing: .08em; white-space: nowrap; }
+.l-photo .cap h2 { margin-top: 14px; font-family: var(--f-latin), var(--f-cjk); font-size: 34px; font-weight: 600; line-height: 1.22; letter-spacing: -.014em; white-space: pre-line; }
+.l-photo .cap .body { margin-top: 10px; color: var(--ink-70); font-size: 16px; }
+.l-photo .tag { position: absolute; z-index: 2; top: 30px; left: 30px; padding: 8px 14px; border-radius: 999px; background: var(--paper); color: var(--ink); font-family: var(--f-mono); font-size: 11px; letter-spacing: .08em; }
+
+/* ---------- 拼贴：三张洗出来的照片 ---------- */
+.l-collage .stage { position: relative; flex: 1; margin: 0 -14px 12px; }
+.print { position: absolute; padding: 10px 10px 36px; border-radius: 16px; background: var(--paper); box-shadow: 0 16px 34px rgba(0,0,0,.2); }
+.print .im { width: 100%; height: 100%; overflow: hidden; border-radius: 9px; }
+.print img { width: 100%; height: 100%; object-fit: cover; }
+.print .cap { position: absolute; left: 13px; bottom: 11px; font-family: var(--f-mono); font-size: 10px; letter-spacing: .06em; color: var(--ink-70); white-space: nowrap; }
+
+/* ---------- 杂志编辑 ---------- */
+.l-editorial .photo { position: relative; height: 316px; margin: 0 -40px; overflow: hidden; }
+.l-editorial .photo img { width: 100%; height: 100%; object-fit: cover; }
+.l-editorial .txt { flex: 1; display: flex; flex-direction: column; padding-top: 26px; }
+.l-editorial .h-serif { margin-top: 14px; font-family: var(--f-serif); font-weight: 600; font-size: 62px; line-height: 1.04; letter-spacing: -.012em; font-synthesis: none; white-space: pre-line; text-wrap: balance; }
+.l-editorial .txt .body { margin-top: 14px; color: var(--ink-86); }
+.l-editorial .txt .aside { margin-top: 10px; font-family: var(--f-serif); font-style: italic; font-size: 20px; line-height: 1.35; color: var(--ink-70); font-synthesis: none; }
+
+/* ---------- 纯文字 ---------- */
+.l-quote .lines { margin: auto 0 26px; font-family: var(--f-latin), var(--f-cjk); font-weight: 600; font-size: 58px; line-height: 1.16; letter-spacing: -.026em; white-space: pre-line; }
+.l-quote .lines { display: flex; flex-direction: column; }
+.l-quote .body { margin-bottom: 22px; }
+
+/* ---------- 不对称分栏：两次重合 ---------- */
+.l-split .blocks { margin: auto 0; padding: 30px 0 26px; display: flex; flex-direction: column; gap: 32px; }
+.l-split .blk .k { font-family: var(--f-mono); font-size: 11px; font-weight: 500; letter-spacing: .16em; color: var(--accent); }
+.l-split .blk h3 { margin-top: 10px; font-family: var(--f-latin), var(--f-cjk); font-size: 31px; font-weight: 600; line-height: 1.26; letter-spacing: -.014em; white-space: pre-line; }
+.l-split .blk p { margin-top: 10px; font-size: 16px; line-height: 1.6; color: var(--ink-70); white-space: pre-line; }
+.l-split .blk + .blk { padding-top: 30px; border-top: 1px solid var(--ink-14); }
+
+/* ---------- 图鉴：四块圆角 ---------- */
+.l-tiles .grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 12px; margin: 24px 0 20px; }
+.l-tiles .tile { position: relative; overflow: hidden; display: flex; flex-direction: column; padding: 18px; border-radius: 26px; background: var(--ink-06); }
+.l-tiles .tile .k { font-family: var(--f-mono); font-size: 11px; letter-spacing: .1em; color: var(--ink-70); }
+.l-tiles .tile .v { margin-top: auto; font-family: var(--f-latin), var(--f-cjk); font-size: 27px; font-weight: 600; line-height: 1.2; letter-spacing: -.012em; }
+.l-tiles .tile.acc { background: var(--accent); color: var(--accent-ink); }
+.l-tiles .tile.acc .k { color: var(--accent-ink); opacity: .82; }
+.l-tiles .tile.photo { padding: 0; }
+.l-tiles .tile.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.l-tiles .tile.photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.74), rgba(0,0,0,0) 62%), linear-gradient(to bottom, rgba(0,0,0,.46), rgba(0,0,0,0) 38%); /* 上下各压一层暗渐变：照片很亮时白字也看得清 */ }
+.l-tiles .tile.photo > * { position: relative; z-index: 1; color: #fff; }
+.l-tiles .tile.photo .k { color: rgba(255,255,255,.82); }
+
+/* ---------- 年度身份：分享卡 ---------- */
+.l-identity .seal { position: absolute; z-index: 2; top: 34px; right: 34px; width: 92px; height: 92px; border-radius: 24px; background: var(--accent); color: var(--accent-ink); transform: rotate(-8deg); display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 12px 26px rgba(0,0,0,.16); }
+.l-identity .seal b { font-family: var(--f-display); font-size: 40px; line-height: 1; font-weight: 400; }
+.l-identity .seal i { margin-top: 4px; font-style: normal; font-size: 9px; font-weight: 600; letter-spacing: .2em; }
+.l-identity .theme { margin: 26px 118px 0 0; font-size: 52px; line-height: 1.12; }
+.l-identity .stats { margin: auto 0 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.l-identity .st { padding: 14px 16px 13px; border-radius: 24px; background: var(--ink-06); overflow: hidden; }
+.l-identity .st.acc { background: var(--accent); color: var(--accent-ink); }
+.l-identity .st .v { display: inline; font-family: var(--f-display); font-size: 38px; line-height: 1; }
+.l-identity .st .u { margin-left: 5px; font-size: 12px; }
+.l-identity .st .k { margin-top: 8px; font-size: 12px; color: var(--ink-70); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.l-identity .st.acc .k { color: var(--accent-ink); opacity: .84; }
+.l-identity .kw { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.l-identity .kw span { padding: 7px 14px; border: 1.5px solid var(--ink-22); border-radius: 999px; font-size: 13px; font-weight: 600; }
+.l-identity .sum { margin-bottom: 20px; font-size: 16px; line-height: 1.5; color: var(--ink-86); }
+
+/* ---------- 进场动效（只在全屏翻卡时启用） ---------- */
+.deck .card .rv, .deck .card .grow, .deck .card .growx { opacity: 0; }
+.deck .card.is-active .rv { animation: cardRise .8s cubic-bezier(.22,.61,.36,1) both; animation-delay: calc(var(--i, 0) * 90ms); }
+.deck .card.is-active .grow { animation: cardGrow .95s cubic-bezier(.22,.61,.36,1) both; animation-delay: calc(160ms + var(--i, 0) * 28ms); }
+.deck .card.is-active .growx { animation: cardGrowX 1s cubic-bezier(.22,.61,.36,1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.deck .card.is-active .bg, .deck .card.is-active .photo, .deck .card.is-active .print, .deck .card.is-active .tile { animation: cardFade 1s ease both; }
+@keyframes cardRise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes cardGrow { from { opacity: 1; transform: scaleY(0); } to { opacity: 1; transform: scaleY(1); } }
+@keyframes cardGrowX { from { opacity: 1; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
+@keyframes cardFade { from { opacity: .35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .deck .card .rv, .deck .card .grow, .deck .card .growx { opacity: 1; animation: none !important; }
+}
+
+/* 导出或静态展示时，一律呈现最终状态 */
+.card.is-static .rv, .card.is-static .grow, .card.is-static .growx, .card.is-static .bg, .card.is-static .print, .card.is-static .tile { opacity: 1 !important; animation: none !important; transform: none; }
+.card.is-static .rk .fill, .card.is-static .l-timeline .bar { transform: none !important; }

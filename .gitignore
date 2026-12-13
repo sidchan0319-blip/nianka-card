@@ -1,0 +1,12 @@
+# 密钥和本地配置
+.env
+.env.*
+!.env.example
+
+# 部署暂存目录与站点关联
+.zcode-site/
+.zcode-site.json
+
+# 系统与编辑器
+.DS_Store
+node_modules/

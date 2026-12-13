@@ -1,0 +1,25 @@
+# Render 的部署蓝图（免费实例）。在 Render 里选「Blueprint」并指向本仓库即可，服务会按这里的内容创建。
+# ZHIPU_API_KEY 不写在仓库里：应用这份蓝图时 Render 会让你填一次，之后只存在 Render 的环境变量里。
+services:
+  - type: web
+    name: nianka-card
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm install --omit=dev --no-audit --no-fund
+    startCommand: node server.js
+    healthCheckPath: /api/status
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: TRUST_PROXY
+        value: "1"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: MAX_INFLIGHT
+        value: "2"
+      - key: MAX_BODY_MB
+        value: "40"
+      - key: ZHIPU_API_KEY
+        sync: false
