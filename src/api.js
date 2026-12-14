@@ -29,6 +29,19 @@ export async function getStatus() {
   }
 }
 
+// 这一轮实际用了哪几个大模型，如实写在收尾页和画像说明上。结果里没带（旧结果、演示）时，退回接口状态里报的配置
+export function credit() {
+  const cfg = state.status?.credit || {};
+  const a = state.analysis?.modelsUsed, d = state.plan?.modelsUsed;
+  if (!Array.isArray(a) && !Array.isArray(d)) return cfg;
+  const seen = Array.isArray(a) ? a : [], made = Array.isArray(d) ? d : [];
+  const names = [...new Set([...seen, ...made])];
+  if (!names.length) return cfg;
+  const is54 = names.length === 1 && names[0] === "GLM-5.4";
+  const work = is54 ? "由智谱 GLM-5.4 归纳，用 ZCode 制作。" : !made.length || seen.join() === made.join() ? `由智谱 ${names.join(" + ")} 认图、整理和设计，用 ZCode 制作。` : `由智谱 ${seen.join(" + ")} 认图和整理、${made.join(" + ")} 设计，用 ZCode 制作。`;
+  return { ...cfg, short: is54 ? "智谱 GLM-5.4" : "智谱 GLM", reader: `智谱 ${names.join(" + ")}`, work, names: names.join(" + ") };
+}
+
 // POST 一个 JSON，然后按 SSE 的格式读取后续事件；onEvent 收到每一条 {e: ...}
 // 心跳行（以冒号开头的注释）直接跳过
 async function stream(url, body, onEvent, signal) {

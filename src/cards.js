@@ -81,8 +81,15 @@ function eyebrow(c, i = 0) {
   return c.eyebrow ? h("p", rv(i, { class: "eyebrow" }), c.eyebrow) : null;
 }
 
+// 落款写哪一家模型，由服务端如实告知（app.js 拿到接口状态后设置）。没拿到之前只写「智谱 GLM」
+let creditShort = "智谱 GLM";
+export const setCredit = (short) => {
+  if (short) creditShort = String(short).slice(0, 40);
+};
+const colophon = () => `${creditShort} · 年度贺卡`;
+
 function foot(c, ctx, page, total) {
-  const colo = ctx?.colophon ? "智谱 GLM-5.4 · 年度贺卡" : "";
+  const colo = ctx?.colophon ? colophon() : "";
   return h(
     "footer",
     rv(7, { class: "cf" }),
@@ -165,7 +172,7 @@ B.cover = (c, ctx, page, total) =>
       h(
         "footer",
         { class: "cov-foot" },
-        h("div", { class: "rv", style: { "--i": "5" } }, h("p", { class: "body" }, c.body || ""), ctx?.colophon ? h("span", { class: "micro colo" }, "智谱 GLM-5.4 · 年度贺卡") : null),
+        h("div", { class: "rv", style: { "--i": "5" } }, h("p", { class: "body" }, c.body || ""), ctx?.colophon ? h("span", { class: "micro colo" }, colophon()) : null),
         h("span", { class: "micro pg rv", style: { "--i": "6" } }, ctx?.page == null ? "" : `${page} / ${total}`),
       ),
     ),

@@ -5,6 +5,7 @@ import { h } from "./util.js";
 import { applyPalette, fitCard, postmarkSvg, CARD_W, CARD_H } from "./cards.js";
 import { elementCanvas, download } from "./export.js";
 import { toast } from "./ui.js";
+import { credit } from "./api.js";
 import { seeded } from "./motion.js";
 import { YEAR, buildProfile, writeProfile, loadProfiles, previousProfile, selectedCount } from "./profile.js";
 
@@ -125,7 +126,7 @@ function end(pf, prev, n, total) {
     `画像倾向度基于你选中的 ${selectedCount()} 条年度亮点归纳，非平台原始数据。`,
     "只用你勾选的亮点，没勾选的内容不进画像。",
     "图片只用于当次识别，服务器不保存。画像只存在这台设备的浏览器里，换设备或清空缓存就没了。",
-    state.plan?.demo ? "演示模式：这份画像来自内置示例。" : "由智谱 GLM-5.4 归纳，用 ZCode 制作。",
+    state.plan?.demo ? "演示模式：这份画像来自内置示例。" : credit().work || "由智谱 GLM 归纳，用 ZCode 制作。",
   ];
   return page("pf-end", "数据来源与说明",
     h("div", { class: "motif motif-grid" }),

@@ -4,7 +4,7 @@ import { go } from "./router.js";
 import { h, fmt, deepClone, prefersReducedMotion } from "./util.js";
 import { button, icon, toast, sheet, cardFrame } from "./ui.js";
 import { animateCard, EXPORT_PX, FIELDS, LAYOUTS, LAYOUT_LABEL } from "./cards.js";
-import { design } from "./api.js";
+import { design, credit } from "./api.js";
 import { openExport, cardBlob, shareBlob, fileStem, saveImage } from "./export.js";
 import { mountMotion, planFor } from "./motion.js";
 import { mountInteractions } from "./interaction.js";
@@ -202,7 +202,7 @@ function endPage(total) {
         } }),
         button("去整理台调整", { variant: "ghost", size: "lg", onClick: () => go("grid") }),
       ),
-      h("p", { class: "end-brand", text: state.plan.demo ? "演示模式 · 来自内置示例" : "智谱 GLM-5.4 读懂你的 2026 · ZCode 制作" }),
+      h("p", { class: "end-brand", text: state.plan.demo ? "演示模式 · 来自内置示例" : `${credit().reader || "智谱 GLM"} 读懂你的 2026 · ZCode 制作` }),
     ),
   );
 }
@@ -249,7 +249,7 @@ export function mountGrid() {
       h(
         "div",
         { class: "toolbar-sub" },
-        h("label", { class: "toggle" }, colo, h("i"), h("span", { text: "贺卡落款：智谱 GLM-5.4" })),
+        h("label", { class: "toggle" }, colo, h("i"), h("span", { text: `贺卡落款：${credit().short || "智谱 GLM"}` })),
         issues.length ? h("button", { class: "link-warn", type: "button", onclick: () => toast(`有 ${issues.length} 张贺卡上的数字在亮点里找不到出处，已标出，请核对`, { type: "error", ms: 6500 }) }, icon("warn", 16), h("span", { text: `${issues.length} 张的数字待核对` })) : null,
       ),
       grid,

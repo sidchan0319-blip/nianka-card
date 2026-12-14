@@ -98,6 +98,8 @@ function pick(body) {
   if (sys.includes("素材识别引擎")) return { kind: "recognize", user };
   if (sys.includes("整理编辑")) return { kind: "integrate", user };
   if (sys.includes("只重做这一张")) return { kind: "redo", user };
+  if (sys.includes("请先为整套贺卡列大纲")) return { kind: "outline", user }; // 小模型的设计拆成了两步
+  if (sys.includes("现在只做其中一张卡")) return { kind: "card", user };
   return { kind: "design", user };
 }
 
@@ -149,6 +151,20 @@ const server = http.createServer((req, res) => {
       }
       if (kind === "integrate") return reply(res, "```json\n" + JSON.stringify(INTEGRATED) + "\n```");
       if (kind === "design") return reply(res, JSON.stringify(DESIGN));
+      if (kind === "outline") {
+        // 大纲：沿用整套方案里的卡，idea 用它的标题，单张那一步按标题找回同一张
+        const skip = new Set(["c1", "c8"]);
+        const cards = [{ layout: "cover", chapter: "开场", source: [], palette: "暖纸", idea: "把日子过成了路线图" }, ...DESIGN.cards.filter((c) => !skip.has(c.id)).map((c) => ({ layout: c.layout, chapter: c.chapter, source: c.source, photoIdx: c.photoIdx, connection: c.layout === "split" ? "c1" : undefined, palette: "暖纸", idea: c.title }))];
+        return reply(res, JSON.stringify({ theme: DESIGN.theme, cards }));
+      }
+      if (kind === "card") {
+        const layout = (/版式 (\w+)/.exec(body.messages[0].content) || [])[1];
+        const idea = (/要讲的内容：([^。\n]+)/.exec(text) || [])[1] || "";
+        if (layout === "cover") return reply(res, JSON.stringify({ lines: DESIGN.theme.lines, to: "明年的我", from: "这一年的我", body: "2026 年的一些数字和地名。" }));
+        const one = DESIGN.cards.find((c) => c.layout === layout && idea.includes(c.title)) || DESIGN.cards.find((c) => c.layout === layout);
+        if (!one) return reply(res, JSON.stringify({ eyebrow: "没有对应的示例", lines: ["这张是假接口凑的"], body: "……", motif: "none" }));
+        return reply(res, JSON.stringify(Object.fromEntries(Object.entries(one).filter(([k]) => !["id", "chapter", "palette", "tone", "source", "sourceLabel", "photoIdx", "layout", "footnote"].includes(k)))));
+      }
       if (kind === "redo") {
         // 照片位用提示词里给出的第一张可用照片；没有照片就换成纯文字版式
         const first = (text.match(/只有下面这些照片[^\n]*\n\[\{"index":(\d+)/) || [])[1];

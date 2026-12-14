@@ -62,7 +62,7 @@ export function renderTopbar() {
   const demo = state.status?.ai !== "ok";
   const status = h(
     "span",
-    { class: `status ${demo ? "is-demo" : "is-live"}`, title: demo ? "还没有连接 GLM 接口，只能体验内置示例" : `AI 在线 · ${state.status?.model || "GLM"}` },
+    { class: `status ${demo ? "is-demo" : "is-live"}`, title: demo ? "还没有连接 GLM 接口，只能体验内置示例" : `AI 在线 · ${state.status?.credit?.names || state.status?.model || "GLM"}` },
     h("i", { class: "dot" }),
     h("span", { text: state.status?.ai === "none" ? "离线" : demo ? "演示模式" : "AI 在线" }),
   );

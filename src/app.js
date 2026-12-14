@@ -5,7 +5,7 @@ import { h, ensureFonts, sleep } from "./util.js";
 import { getStatus } from "./api.js";
 import { addFiles, ImageError } from "./upload.js";
 import { renderTopbar, button, toast, cardFrame, icon } from "./ui.js";
-import { renderCard, fitCard } from "./cards.js";
+import { renderCard, fitCard, setCredit } from "./cards.js";
 import { DEMO_PLAN, SAMPLE_IMAGES } from "../shared/demo-data.js";
 import { mountCollect, mountHighlights, startSample, intake } from "./flow.js";
 import { mountViewer, mountGrid } from "./report.js";
@@ -116,7 +116,7 @@ function home() {
       { class: "promise" },
       h("p", { text: "图片只用于这一次识别，服务器不保存。手机号、证件号、订单号会自动打码。你的贺卡默认不公开。" }),
     ),
-    h("footer", { class: "site-foot" }, h("span", { text: "由智谱 GLM-5.4 驱动" }), h("span", { class: "sep", text: "·" }), h("span", { text: "用 ZCode 制作" })),
+    h("footer", { class: "site-foot" }, h("span", { text: `由${state.status?.credit?.short || "智谱 GLM"}驱动` }), h("span", { class: "sep", text: "·" }), h("span", { text: "用 ZCode 制作" })),
   );
   return { el, cleanup: stack.cleanup };
 }
@@ -214,10 +214,12 @@ async function boot() {
   // 首页的按钮和提示取决于当前是不是演示模式：先等接口状态（最多 1.2 秒）再画，免得先画一遍又跳一下
   const st = await Promise.race([getStatus(), sleep(1200).then(() => ({ ok: false, ai: "none", model: "", pending: true }))]);
   setState({ status: st });
+  setCredit(st.credit?.short);
   go("home");
   if (st.pending) {
     const real = await getStatus();
     setState({ status: real });
+    setCredit(real.credit?.short);
     if (state.view === "home") go("home", { keepScroll: true });
   }
 }
