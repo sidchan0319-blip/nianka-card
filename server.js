@@ -707,6 +707,7 @@ const near = (text, value, before = "") => new RegExp(`(^|[^\\d.])${before}${esc
 // 限长时不能把数字截成半个：「…达9842分钟」截成「…达984」会被当成一个没有出处的数
 const clean = (x, max) => {
   const s = String(x ?? "").replace(/\nn+(?=[\u4e00-\u9fa5])/g, "\n").trim(); // 模型偶尔把换行写成「换行 + 多出来的 n」
+  if (!/[\u4e00-\u9fa5A-Za-z0-9]/.test(s)) return ""; // 只有标点：多半是照抄了示例里的「……」
   return s.length <= max ? s : s.slice(0, max).replace(/[\d.,:：]+$/, "").replace(/[\s,，、·:：-]+$/, "").trimEnd();
 };
 // 小模型爱写的套话。出现一次就让它重写一遍，还写不出具体的就留着（总比没有这张卡强，人还可以在整理台里改）
@@ -763,7 +764,7 @@ function outlineCards(outline, { validIds, photoSet, photoOf, links, highlights 
   return [
     { layout: "cover", chapter: "开场", source: [], photoIdx: undefined, palette: cover?.palette || palette(""), idea: cover?.idea || "" },
     ...body.map((c) => ({ ...c, chapter: c.layout === "split" ? "隐藏发现" : "生活切片" })),
-    { ...(identity || {}), layout: "identity", chapter: "收尾", photoIdx: undefined, palette: identity?.palette || palette(""), source: identity?.source?.length ? identity.source : sources.slice(0, 8), idea: identity?.idea || "整套的年度身份" },
+    { ...(identity || {}), layout: "identity", chapter: "收尾", photoIdx: undefined, palette: identity?.palette || palette(""), source: identity?.source?.length ? identity.source : sources.slice(0, 8), idea: identity?.idea || "整套的年度身份", brief: identityBrief(highlights) },
   ];
 }
 
@@ -789,6 +790,17 @@ function shapeCard(card, spec) {
 }
 
 const hasText = (x) => String(x ?? "").trim().length > 0;
+// 年度身份的那句话里不该有数字：模型改不掉时，把带数字的分句去掉，剩下的重新接成一句；去完什么都不剩就返回空
+const noDigits = (text) => {
+  const t = String(text ?? "").trim();
+  if (!t) return "";
+  const parts = t.replace(/[。.!！]+$/, "").split(/[，,；;、]/).map((x) => x.trim()).filter(Boolean);
+  const keep = parts.filter((x) => !/\d/.test(x));
+  if (keep.length === parts.length) return t;
+  const inner = keep.map((x) => x.replace(/^一个/, "").replace(/的人$/, "")).filter(Boolean);
+  if (!inner.length) return "";
+  return /^一个人/.test(inner[0]) ? `${inner.join("、")}的人` : `一个${inner.join("、")}的人`;
+};
 // 亮点原文里最大的那个「数字 + 单位」：现拼数字卡和年度身份时用（第一个出现的常常是「6 天」，而这条讲的是 2412 公里）
 const biggestFigure = (h) => {
   let best = null;
@@ -802,6 +814,65 @@ const META = /该句|此句|这张卡|本卡|这张贺卡|这张卡片|以这句
 const FILL_TITLES = new Set(["去过的城市", "按月的数据", "排在最前的几项"]); // fillFacts 起的标题
 // 大纲的平衡：超大数字最多四张（再多就换成一句话的卡）；有照片连着的亮点至少做成三张照片卡；
 // 认出来却一张卡都没有的亮点里，带数字的各补一张，整套中间补到 9 张为止
+// 年度身份那句话的现拼版：从亮点原文里认出年度歌手、年度之书、一个人做的事，照同一个口径拼一句；认不出就留空
+function identityFallback(hls) {
+  const all = hls.map((h) => [h.title, h.keyInfo, h.rawData].filter(Boolean).join(" ")).join("\n");
+  const metric = /时长|次数|播放|总|分钟|小时|首|最多|数量|达|报告|数据|记录|年度|歌手|之书/;
+  // 只认写得最明确的几种写法（「年度歌手 万能青年旅店」「年度歌手（万能青年旅店）」「《秦皇岛》（万能青年旅店）183 次」「年度之书《……》」）；认得模糊的宁可不写
+  let artist = "";
+  for (const m of all.matchAll(/年度歌手(?=\s*[·:：]?\s*[（(]?\s*([^\s，,；;。·\d《》()（）]{2,16}))/g)) {
+    if (!artist && !metric.test(m[1])) artist = m[1];
+  }
+  if (!artist) {
+    // 榜单里每首都带着「（歌手）」和次数的：放得最多的那首的歌手；只有一首对得上就不算数（那多半只是排第五的）
+    const rows = [...new Map([...all.matchAll(/《([^》\n]{1,30})》\s*[（(]\s*([^）)\s\d，,]{2,16})\s*[）)]\s*[·]?\s*(\d[\d,]*)\s*次/g)].map((m) => [m[1] + m[2], m])).values()];
+    const top = rows.sort((x, y) => Number(String(y[3]).replace(/,/g, "")) - Number(String(x[3]).replace(/,/g, "")))[0];
+    if (rows.length >= 2 && top && !metric.test(top[2])) artist = top[2];
+  }
+  const book = (all.match(/年度之书\s*(?:为|是|：|:)?\s*(《[^》]{1,20}》)/) || [])[1] || "";
+  const acts = [...new Set([...all.matchAll(/一个人(自驾|出国|徒步|骑行|旅行|跑步)/g)].map((m) => m[1]))];
+  const frags = [artist ? `耳机里放着${artist}` : "", book ? `把${book}翻来覆去地读` : "", acts.length ? "一个人也照样上路" : ""].filter(Boolean);
+  return {
+    body: frags.length ? `${/^一个人/.test(frags[0]) ? "" : "一个"}${frags.join("、")}的人` : "", // 第一句就是「一个人也照样上路」的，前面不再加「一个」
+    keywords: [artist ? "同一把声音" : "", book ? "一本读几遍" : "", acts.length ? "一个人上路" : ""].filter(Boolean),
+    names: [artist, book].filter(Boolean),
+    rich: frags.length >= 2,
+  };
+}
+
+// 年度身份卡的收尾（整套生成和「换一张」共用）：这句里不带数字，写不出来就按同一口径现拼；小标题固定；关键词只留特征词
+function finishIdentity(c, hls) {
+  if (c.body != null) {
+    c.body = noDigits(c.body);
+    if (!c.body) delete c.body; // 整句都是数字的就不要这句
+  }
+  const spare = identityFallback(hls); // 按同一个口径现拼的一句
+  const junk = (b) => /[A-Za-z]{2,}/.test(b.replace(/《[^》]*》/g, "")); // 句子里夹着英文单词（「……的歌 song的人」）：多半是写坏了
+  // 模型那句没写出来、写坏了，或者现拼的能认出两样以上具体内容而它一样都没提到：用现拼的
+  if (spare.body && (!c.body || junk(c.body) || (spare.rich && !spare.names.some((n) => c.body.includes(n))))) c.body = spare.body;
+  if (!(c.keywords || []).length && spare.keywords.length) c.keywords = spare.keywords;
+  c.eyebrow = "年度身份"; // 小标题只做标题用：模型写的常是「今年的亮点回顾」「自然风光记录」
+  c.keywords = (c.keywords || []).filter((k) => hasText(k) && !/^(听|读|看|玩|去|做|自驾|单人?)?(音乐|歌|书|阅读|电影|剧|游戏|旅行|出行|运动|跑步|健身|消费|购物|工作|学习|生活|健康|记录|日常|数据|其他)(旅行|旅游|歌|书)?$/.test(String(k))); // 类目名（前面带个动词的也算）不当特征词
+  return c;
+}
+
+// 年度身份这一张的额外说明：把亮点里和偏好有关的几条按线索归类指给模型（它手里有全部亮点的原文），让它从这里归纳偏好，而不是把类别再念一遍
+function identityBrief(hls) {
+  const text = (h) => [h.title, h.keyInfo, h.rawData, h.copy].filter(Boolean).join(" ");
+  const SIGNALS = [
+    ["今年之最", /年度|之最|最爱|常听|循环最多|听得最多|读得最多|最常去/],
+    ["一个人做的事", /一个人|独自/],
+    ["今年第一次", /第一次|首次|首个|第一个/],
+    ["读了又读、听了又听", /重读|读了.{0,3}遍|翻了.{0,3}遍|单曲循环/],
+  ];
+  const lines = SIGNALS.map(([name, re]) => {
+    const ids = hls.filter((h) => re.test(text(h))).map((h) => h.id).slice(0, 4);
+    return ids.length ? `${name}：${ids.join("、")}` : "";
+  }).filter(Boolean);
+  if (!lines.length) return "";
+  return `归纳偏好时侧重这几条亮点（按 id 在上面找原文）——${lines.join("；")}。body 写一句「这是个什么样的人」的判断：从里面看出今年偏爱什么、反反复复的是什么、是不是一个人做事，用上其中的作品名、人或做法；不要把类别（音乐、旅行、运动这类词）再念一遍，不要写数字。keywords 也写这样的偏好特征词。`;
+}
+
 function fillOutline(plan, highlights, photoOf) {
   const body = plan.slice(1, -1);
   let stats = body.filter((c) => c.layout === "stat").length;
@@ -923,12 +994,12 @@ async function writeCards(plan, ctx, o) {
     const near_ = plan.slice(Math.max(0, i - 1), i + 2).filter((x) => x !== spec && x.idea).map((x) => x.idea);
     const message = [
       `整套的主题：${ctx.theme.title}${ctx.theme.lines.length ? `（封面短句：${ctx.theme.lines.join(" / ")}）` : ""}`,
-      `这一张是第 ${i + 1} 张，共 ${plan.length} 张。要讲的内容：${spec.idea || "亮点里最重要的一件事"}${near_.length ? `。前后几张讲的是：${near_.join("；")}` : ""}`,
+      `这一张是第 ${i + 1} 张，共 ${plan.length} 张。要讲的内容：${spec.brief || spec.idea || "亮点里最重要的一件事"}${near_.length ? `。前后几张讲的是：${near_.join("；")}` : ""}`,
       whole ? `整套用到的亮点（JSON）：\n${JSON.stringify(ctx.brief)}` : `这一张能用的亮点（JSON，只能用这些）：\n${JSON.stringify(spec.source.map((id) => byId.get(id)).filter(Boolean).map(briefOf))}`,
       spec.photoIdx?.length ? `这一张要用的照片（JSON）：\n${JSON.stringify(ctx.photos.filter((p) => spec.photoIdx.includes(p.index)))}` : "",
       spec.connection ? `这一张讲的跨平台关联（JSON）：\n${JSON.stringify(o.links.find((x) => x.id === spec.connection) || {})}` : "",
     ].filter(Boolean).join("\n\n");
-    const opts = { models: o.models, temperature: 0.9, maxTokens: 3000, effort: o.effort, think: o.think, retries: o.retries ?? 1, timeoutMs: Math.min(60000, GLM_TIMEOUT), onModel: o.onModel, signal: o.signal, label: o.label || "单张" }; // 单张卡不该等太久：它只有一两百个字
+    const opts = { models: o.models, temperature: 0.9, maxTokens: spec.layout === "identity" ? 8000 : 3000, effort: o.effort, think: o.think, retries: o.retries ?? 1, timeoutMs: Math.min(spec.layout === "identity" ? 90000 : 60000, GLM_TIMEOUT), onModel: o.onModel, signal: o.signal, label: o.label || "单张" }; // 单张卡不该等太久：它只有一两百个字；年度身份要从整套里归纳偏好，思考长得多，多给一些输出上限和时间
     const system = `${CARD_SYSTEM}\n\n${CARD_SPECS[spec.layout]}`;
     try {
       let card = unwrap(await chat([{ role: "system", content: system }, { role: "user", content: message }], opts));
@@ -936,6 +1007,15 @@ async function writeCards(plan, ctx, o) {
         try {
           const again = unwrap(await chat([{ role: "system", content: system }, { role: "user", content: `${message}\n\n上一稿里有套话（时光、点亮、珍藏、精彩瞬间这类词）。重写这一张：只写具体的事，换一种说法。` }], opts));
           if (again) card = again;
+        } catch (e) {
+          if (e.code === "aborted") throw e;
+        }
+      }
+      // 年度身份那句话没写出来（只剩省略号），或者去掉带数字的分句后什么都不剩：带着要求再要一次；再不行就走后面的现拼
+      if (spec.layout === "identity" && (!card || typeof card !== "object" || !noDigits(clean(card.body, 160)))) {
+        try {
+          const more = unwrap(await chat([{ role: "system", content: system }, { role: "user", content: `${message}\n\n上一稿的 body 没写好。这一次 body 只写一句「这是个什么样的人」的判断：用上作品名、人和做法，里面不要有数字，也不要写省略号；keywords 写这样的偏好特征词，不写类目名。` }], opts));
+          if (more && typeof more === "object") card = more;
         } catch (e) {
           if (e.code === "aborted") throw e;
         }
@@ -1022,6 +1102,7 @@ async function designByCard({ highlights, links, note, photos, photoSet, photoOf
     if (c && c.layout === "identity") {
       c.lines = theme.title ? [theme.title] : c.lines; // 主题就是年度身份的那句话，不再另写一句空话
       c.stats = diverseStats(spec.source.map((id) => byId.get(id)).filter(Boolean)) || c.stats;
+      finishIdentity(c, highlights);
     }
     if (c && hasText(c.body)) {
       const key = c.body.replace(/[\s，。、；！？,.!?;:：·「」“”"']/g, "");
@@ -1036,7 +1117,7 @@ async function designByCard({ highlights, links, note, photos, photoSet, photoOf
   if (!cards.some((c) => c.layout === "identity")) {
     const stats = diverseStats(highlights);
     const { paper, ink, accent } = (plan[plan.length - 1] || {}).palette || PALETTES[0];
-    if (stats) cards.push({ id: "c0", layout: "identity", chapter: "收尾", eyebrow: "年度身份", lines: theme.title ? [theme.title] : [], stats, keywords: [...new Set(highlights.map((h) => h.category).filter((c) => c !== "其他"))].slice(0, 5), source: [], palette: { paper, ink, accent }, tone: isDark({ paper }) ? "ink" : "paper" });
+    if (stats) cards.push({ id: "c0", layout: "identity", chapter: "收尾", eyebrow: "年度身份", lines: theme.title ? [theme.title] : [], stats, ...identityFallback(highlights), source: [], palette: { paper, ink, accent }, tone: isDark({ paper }) ? "ink" : "paper" });
   }
   console.log(`[设计] 大纲 ${plan.length} 张，写成 ${made.length} 张，数字核对后剩 ${cards.length} 张`); // 只有数量，没有内容
   return { theme, cards };
@@ -1061,9 +1142,10 @@ async function redoSmall(previous, o) {
   const byId = new Map(o.highlights.map((h) => [h.id, h]));
   const brief = whole ? o.highlights.map((h) => ({ id: h.id, category: h.category, title: h.title, keyInfo: h.keyInfo, rawData: h.rawData })) : [];
   for (const layout of layouts) {
-    const spec = { layout, chapter: String(previous.chapter || "生活切片").slice(0, 12), source: whole ? o.highlights.map((h) => h.id).slice(0, 8) : source, photoIdx: layout === "photo" ? pics.slice(0, 1) : undefined, palette, idea: `${whole ? "换一种写法重做这一张" : "还是这些内容，换一种做法"}：${String(content).slice(0, 200)}` };
+    const spec = { layout, chapter: String(previous.chapter || "生活切片").slice(0, 12), source: whole ? o.highlights.map((h) => h.id).slice(0, 8) : source, photoIdx: layout === "photo" ? pics.slice(0, 1) : undefined, palette, brief: layout === "identity" ? identityBrief(o.highlights) : undefined, idea: `${whole ? "换一种写法重做这一张" : "还是这些内容，换一种做法"}：${String(content).slice(0, 200)}` };
     const [{ card }] = await writeCards([spec], { theme: { title: "", lines: [] }, brief, photos: o.photos || [] }, { ...o, retries: 1, links: o.links, highlights: o.highlights, label: "换一张" });
     const grounded = card && (spec.layout === "cover" ? card : groundCard(card, spec, byId));
+    if (grounded && layout === "identity") finishIdentity(grounded, o.highlights);
     const ok = grounded && presentable(grounded) && pruneNumbers([grounded], o.corpus)[0]; // 先去掉对不上原文的数据项，再看这张卡有没有内容，最后整张核对一遍数字
     if (ok) return sanitizeCard(ok, 0, o.photoCount, o.validIds, o.photoSet);
   }

@@ -162,31 +162,31 @@ export const DEMO_PLAN = {
     { id: "c12", layout: "editorial", chapter: "生活切片", palette: P.tan, eyebrow: "06 — 阅读", photoIdx: [15], title: "17 本，326 小时。", body: "年度之书《我在北京送快递》，读了 3 遍。", aside: "最长的一天是 6 月 12 日，4.5 小时。", source: ["h9"], sourceLabel: "你的 2026 年度阅读报告" },
     { id: "c13", layout: "tiles", chapter: "高光", palette: P.coal, eyebrow: "年度图鉴", title: "如果 2026 只留四样。", tiles: [{ k: "年度主题曲", v: "《秦皇岛》" }, { k: "年度坐标", v: "青岛 36.07°N" }, { k: "年度关键词", v: "一个人 · 在路上" }, { k: "年度代表物", v: "跑鞋", photoIdx: 14 }], source: ["h2", "h4", "h7"], sourceLabel: "从你上传的 16 张截图和照片里挑出" },
     { id: "c14", layout: "quote", chapter: "收尾", palette: { paper: "#EFE9DC", ink: "#1C1B19", accent: "#D8402C" }, eyebrow: "写给自己", lines: ["上半年看湖，", "下半年看海。", "一个人，", "也走了很远。"], body: "2026，你去了 4 座城市，跑了 386 公里，读完 17 本书。", source: ["h4", "h7", "h9"], sourceLabel: "" },
-    { id: "c15", layout: "identity", chapter: "收尾", palette: P.cream, eyebrow: "2026 年度身份", lines: ["一个人，", "也走了很远。"], stats: [{ v: "9,842", u: "分钟", k: "戴着耳机" }, { v: "4", u: "座城市", k: "最远到东京" }, { v: "386.2", u: "公里", k: "跑步" }, { v: "17", u: "本", k: "读完" }], keywords: ["在路上", "一个人", "慢一点"], body: "一个把年假花在路上、把周末交给跑步的人。", source: ["h1", "h4", "h7", "h9"], sourceLabel: "" },
+    { id: "c15", layout: "identity", chapter: "收尾", palette: P.cream, eyebrow: "2026 年度身份", lines: ["一个人，", "也走了很远。"], stats: [{ v: "9,842", u: "分钟", k: "戴着耳机" }, { v: "4", u: "座城市", k: "最远到东京" }, { v: "386.2", u: "公里", k: "跑步" }, { v: "17", u: "本", k: "读完" }], keywords: ["同一把声音", "一本读几遍", "一个人上路"], body: "一个耳机里放着万能青年旅店、一本书翻来覆去读、一个人也照样上路的人。", source: ["h1", "h4", "h7", "h9"], sourceLabel: "" },
   ],
 };
 
-// 演示模式的「猜你喜欢」：作品都真实存在，理由对应示例里的亮点（basis 是亮点 id）。
+// 演示模式的「猜你喜欢」：按示例里读出的偏好，推荐今年没出现过的创作者的真实作品。理由先写偏好，再写这部作品接在哪里；basis 是依据的亮点 id。
 export const DEMO_RECOMMENDATION = {
   音乐: [
-    { title: "冀西南林路行", creator: "万能青年旅店", year: 2020, reason: "你的年度歌手是万能青年旅店，这是他们的第二张专辑。", basis: ["h2"] },
-    { title: "瓦合", creator: "草东没有派对", year: 2023, reason: "《山海》在你的年度歌曲里，这是草东的第二张专辑。", basis: ["h2"] },
-    { title: "猎户星座", creator: "朴树", year: 2017, reason: "你听了 141 次《New Boy》，朴树后来还有这一张。", basis: ["h2"] },
+    { title: "八匹马", creator: "惘闻", year: 2014, reason: "因为你今年偏爱星、山、海的字眼，给你《八匹马》。一张几乎没有人声的器乐专辑，一首就是一段长途。", basis: ["h2"] },
+    { title: "山河水", creator: "窦唯", year: 1998, reason: "因为你今年耳机里放着万能青年旅店，给你《山河水》。人声漂在山水和市井声上面，整张很静。", basis: ["h1"] },
+    { title: "县城记", creator: "五条人", year: 2009, reason: "因为你今年偏爱山、海的字眼，给你《县城记》。用海丰话唱小城的路、海和人事，像在路上听人聊天。", basis: ["h2"] },
   ],
   出行: [
-    { title: "在路上", creator: "杰克·凯鲁亚克", year: 1957, reason: "8 月你一个人开了 2,412 公里，这本写的也是一个人上路。", basis: ["h6"] },
-    { title: "看不见的城市", creator: "伊塔洛·卡尔维诺", year: 1972, reason: "你今年去了 4 座城市，书里还有更多。", basis: ["h4"] },
-    { title: "撒哈拉的故事", creator: "三毛", year: 1976, reason: "12 月你第一次一个人出国，这本写的是把家安到远方。", basis: ["h11"] },
+    { title: "禅与摩托车维修艺术", creator: "罗伯特·波西格", year: 1974, reason: "因为你今年习惯一个人出门，给你《禅与摩托车维修艺术》。父子俩骑摩托横穿美国，一路都在想怎样把日子过好。", basis: ["h6"] },
+    { title: "失落的卫星", creator: "刘子超", year: 2020, reason: "因为你今年的路线多往西走，给你《失落的卫星》。一个人在中亚走了很久，写那些没有游客的城。", basis: ["h4"] },
+    { title: "完美的日子", creator: "维姆·文德斯", year: 2023, reason: "因为你今年习惯一个人出门，给你《完美的日子》。一个人在东京把每天过成同一种样子，看完会很想慢下来。", basis: ["h11"] },
   ],
   运动: [
-    { title: "当我谈跑步时我谈些什么", creator: "村上春树", year: 2007, reason: "你今年跑了 92 次。村上春树把跑步也写成了书。", basis: ["h7"] },
-    { title: "鞋狗", creator: "菲尔·奈特", year: 2016, reason: "你的年度代表物是跑鞋，这是一双跑鞋背后的故事。", basis: ["h7"] },
-    { title: "柏林马拉松", creator: "每年 9 月", year: null, reason: "10 月你跑完了第一个半马，全马可以从这一场开始。", basis: ["h8"] },
+    { title: "天生就会跑", creator: "克里斯托弗·麦克杜格尔", year: 2009, reason: "因为你今年跑步跟着季节涨落，给你《天生就会跑》。跟着墨西哥山里最能跑的一族人，重新想人为什么跑步。", basis: ["h7"] },
+    { title: "长跑者的寂寞", creator: "托尼·理查德森", year: 1962, reason: "因为你今年有跑步的习惯，给你《长跑者的寂寞》。一个少年在晨跑里把一辈子想了一遍。", basis: ["h7"] },
+    { title: "京都马拉松", creator: "每年 2 月", year: null, reason: "因为你今年跑过了第一个半马，给你京都马拉松。二月绕着古寺和河岸跑，不少人拿它当第一场全马。", basis: ["h8"] },
   ],
   阅读: [
-    { title: "我的二本学生", creator: "黄灯", year: 2020, reason: "你的年度之书是《我在北京送快递》，这本也在写普通人的处境。", basis: ["h9"] },
-    { title: "把自己作为方法", creator: "项飙 · 吴琦", year: 2020, reason: "你一年读完 17 本。这一本是两个人聊出来的。", basis: ["h9"] },
-    { title: "扫地出门", creator: "马修·德斯蒙德", year: 2018, reason: "《我在北京送快递》写的是工作，这本写的是住。", basis: ["h9"] },
+    { title: "扫地出门", creator: "马修·德斯蒙德", year: 2018, reason: "因为你今年偏爱写普通人的非虚构，给你《扫地出门》。它写房子，也写被房子赶出去的人。", basis: ["h9"] },
+    { title: "过渡劳动", creator: "孙萍", year: 2024, reason: "因为你今年把一本劳动者的书读了又读，给你《过渡劳动》。一个学者跟着外卖骑手做了很久调查，写平台怎样派单。", basis: ["h9"] },
+    { title: "岂不怀归：三和青年调查", creator: "田丰 · 林凯玄", year: 2020, reason: "因为你今年读的多是普通人的日子，给你《岂不怀归》。两个社会学者写深圳三和靠日结过活的年轻人。", basis: ["h9"] },
   ],
 };
 

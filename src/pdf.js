@@ -23,7 +23,7 @@ const page = (cls, label, ...kids) => {
   return el;
 };
 
-// ---------- 四页 ----------
+// ---------- 各页 ----------
 const localDay = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -91,6 +91,21 @@ function dims(pf, n, total, seed) {
     foot(`基于你选中的 ${selectedCount()} 条年度亮点归纳，非平台原始数据`, n, total));
 }
 
+// 这一年反复喜欢什么：内容层读出来的判断，一条一行，后面写它是从哪几条亮点读出来的
+function likes(pf, n, total) {
+  const title = (id) => (state.analysis?.highlights || []).find((x) => x?.id === id)?.title || "";
+  return page("pf-likes", "这一年你反复喜欢什么",
+    h("div", { class: "motif motif-grid" }),
+    h("p", { class: "eyebrow", text: "从今年的内容里读出来的" }),
+    h("h2", { class: "h-display", "data-maxl": "2" }, "这一年你反复喜欢什么"),
+    h("ol", { class: "pf-traits" }, (pf.traits || []).slice(0, 5).map((t) =>
+      h("li", { class: "pf-trait" },
+        h("b", { text: t.label }),
+        h("p", { text: t.statement }),
+        h("span", { text: `来自：${[...new Set(t.evidence.map(title).filter(Boolean))].slice(0, 2).join("、") || "你选中的亮点"}` })))),
+    foot(`每一条都能在选中的 ${selectedCount()} 条亮点里找到出处`, n, total));
+}
+
 function growth(pf, prev, n, total) {
   const rows = pf.growth || [];
   const up = rows.filter((g) => g.delta > 0).length, down = rows.filter((g) => g.delta < 0).length;
@@ -146,7 +161,8 @@ export async function profilePdf() {
   if (!pf?.dimensions?.length && state.analysis) pf = buildProfile();
   if (!pf?.dimensions?.length) throw new Error("画像还没有生成，先做一次贺卡");
   const prev = previousProfile(YEAR);
-  const pages = [cover(pf, 0, prev), dims(pf, 1, 0, pf.seed || state.seed), ...(prev ? [growth(pf, prev, 2, 0)] : []), end(pf, prev, 0, 0)];
+  // 有内容层的判断时，在维度页后面多一页；旧版画像没有这一页
+  const pages = [cover(pf, 0, prev), dims(pf, 1, 0, pf.seed || state.seed), ...(pf.traits?.length ? [likes(pf, 2, 0)] : []), ...(prev ? [growth(pf, prev, 3, 0)] : []), end(pf, prev, 0, 0)];
   pages.forEach((p, i) => p.querySelectorAll(".pg").forEach((pg) => (pg.textContent = `${i + 1} / ${pages.length}`)));
   const ratio = state.ratio === "9:16" ? "9:16" : "3:4";
   const imgs = [];

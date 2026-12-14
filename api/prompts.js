@@ -77,7 +77,7 @@ editorial 杂志页：photoIdx（数组）、eyebrow、title、body、aside。
 quote 纯文字：eyebrow、lines（1 到 4 行）、body、motif（stamp 或 dots 或 none）。
 split 两次重合：eyebrow、blocks[{k, title, body}]、body（放提醒语）。只用于隐藏发现。
 tiles 年度图鉴：eyebrow、title、tiles[{k, v, photoIdx?}]（最多 4 块）。
-identity 年度身份：eyebrow、lines（主题）、stats[{v, u, k}]（3 到 4 项）、keywords[]、body（一句总结）。必须是最后一张。
+identity 年度身份：eyebrow、lines（主题）、stats[{v, u, k}]（3 到 4 项）、keywords[]（3 到 5 个偏好特征词）、body（一句判断，写这是个什么样的人，见下面「年度身份」）。必须是最后一张。
 tone 取 paper（浅底深字）或 ink（深底浅字）。motif 可选 none、rules、dots、grid、repeat、track（一条运动轨迹线，只适合用在留白多的 stat 卡上）、stamp。整套里用 track 的不超过两张。align 取 left 或 center。
 每张卡都要有 palette：{paper, ink, accent} 三个十六进制颜色。配色从这一页的内容里来：比如摇滚乐可以用黑、红、米白；跑步可以用浅灰白加荧光绿；旅行可以用藏青加暖橙；阅读可以用暖纸色加深棕。同一个维度里的卡保持同一套色，不同维度之间拉开差异，但整套看起来像同一位创意总监做的。
 
@@ -87,6 +87,8 @@ tone 取 paper（浅底深字）或 ink（深底浅字）。motif 可选 none、
 
 四、可追溯
 每张卡写 source（用到的亮点 id）和 sourceLabel（一句话说明数据来自哪里，例如「你的 2026 年度听歌报告」）。数字周期不完整的，在 body 或 footnote 里提示。
+
+年度身份：body 是一句对「这是个什么样的人」的判断，从亮点的内容里归纳：今年反反复复出现的是什么、偏爱什么样的气质或题材、习惯的节奏、是不是一个人做事。不写数字，不把类目再念一遍。写进去的作品名和人名，只能是亮点里出现过的。比如亮点里写着年度歌手万能青年旅店、《我在北京送快递》读了几遍、一个人自驾，可以写「一个耳机里放着万能青年旅店、一本书翻来覆去读、一个人也照样上路的人」。keywords 也写这样的特征词（例如「同一把声音」「一个人上路」），不写类目名。
 
 只输出一个 JSON 对象：
 {"theme": {"title": "年度主题", "lines": ["第一行", "第二行"]}, "cards": [{"id": "c1", "chapter": "开场", "layout": "cover", ...上面列出的字段, "palette": {"paper": "#F3EEE4", "ink": "#1B1A18", "accent": "#D8402C"}, "tone": "paper", "motif": "none", "align": "left", "source": ["h1"], "sourceLabel": "你的 2026 年度听歌报告"}]}`;
@@ -209,6 +211,6 @@ export const CARD_SPECS = Object.freeze({
 例如 {"layout": "split", "eyebrow": "……", "blocks": [{"k": "……", "title": "……", "body": "……"}, {"k": "……", "title": "……", "body": "……"}], "body": "……"}`,
   tiles: `版式 tiles，年度图鉴：几块小卡片并排。字段：eyebrow、title、tiles（3 到 4 块，每块 k（标签，2 到 6 个字）、v（一句话的内容）），都来自亮点里的事实。
 例如 {"layout": "tiles", "eyebrow": "……", "title": "……", "tiles": [{"k": "……", "v": "……"}, {"k": "……", "v": "……"}, {"k": "……", "v": "……"}]}`,
-  identity: `版式 identity，年度身份，整套的最后一张。字段：eyebrow、lines（一句主题，写成数组，可以两行）、stats（3 到 4 项，每项 v（数字，原样）、u（单位）、k（这个数字是什么））、keywords（3 到 5 个词，从亮点里来）、body（一句总结）。
+  identity: `版式 identity，年度身份，整套的最后一张。字段：eyebrow、lines（一句主题，写成数组，可以两行）、stats（3 到 4 项，每项 v（数字，原样）、u（单位）、k（这个数字是什么））、keywords（3 到 5 个偏好特征词，不写类目名）、body（一句判断，写这是个什么样的人：从亮点的内容里归纳，今年反反复复出现的是什么、偏爱什么样的气质或题材、是不是一个人做事；不写数字；作品名、人名只能用亮点里出现过的）。不要写成「通过音乐、旅行、运动等方式体验生活的人」，这种把类别再念一遍的不要；要落到具体的作品、人或做法上，例如「一个耳机里放着万能青年旅店、一本书翻来覆去读、一个人也照样上路的人」。
 例如 {"layout": "identity", "eyebrow": "……", "lines": ["……"], "stats": [{"v": "……", "u": "……", "k": "……"}], "keywords": ["……"], "body": "……"}`,
 });
