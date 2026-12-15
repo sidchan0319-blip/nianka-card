@@ -1,5 +1,5 @@
 // 与后端通信。两个长任务都用「流式事件」回传真实进度：服务端每做完一步就推一条，界面只照实显示。
-import { state } from "./store.js";
+import { state, yearOf } from "./store.js";
 
 export class ApiError extends Error {
   constructor(message, code = "", extra = {}) {
@@ -152,6 +152,7 @@ export function design({ onEvent, signal, scope, card, variant } = {}) {
       connections: (a?.connections || []).filter((c) => c.include !== false),
       photoCount: state.images.length,
       ratio: state.ratio,
+      year: yearOf(),
     },
     onEvent,
     signal,

@@ -31,6 +31,11 @@ export function show(next, name = state?.view || "analyze", opts = {}) {
   next.el.classList.add("view");
   current = next;
   setState({ view: name });
+  // 从年报回到书桌：书桌从左边推回来，旧页往右让开（滚动位置不变，由调用方传 keepScroll）
+  if (opts.fromLeft) {
+    next.el.classList.add("enter-left");
+    old?.el.classList.add("leave-push");
+  }
   if (old) {
     old.el.classList.add("leaving");
     try {

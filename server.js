@@ -78,7 +78,7 @@ const RATE = {
 };
 
 // ---------- 静态站点 ----------
-const PUBLIC = [/^\/$/, /^\/index\.html$/, /^\/src\/[\w.-]+\.(js|css)$/, /^\/assets\/[\w./-]+\.(jpg|png|svg|webp|woff2|json|ico)$/, /^\/vendor\/modern-screenshot\/index\.mjs$/, /^\/shared\/demo-data\.js$/];
+const PUBLIC = [/^\/$/, /^\/index\.html$/, /^\/src\/[\w.-]+\.(js|css)$/, /^\/assets\/[\w./-]+\.(jpg|png|svg|webp|woff2|json|ico)$/, /^\/vendor\/modern-screenshot\/index\.mjs$/, /^\/shared\/demo-data\.js$/, /^\/shared\/catalog\.js$/];
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".ico": "image/x-icon" };
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'"; // base-uri 需要放行同源：导出库解析字体路径时会在克隆文档里设 <base>
 
@@ -1189,7 +1189,10 @@ async function design(req, res) {
         : photoSet.size
           ? `\n素材里有 ${photoCount} 张图片。能放进图片位（photoIdx）的只有下面这些照片，序号从 0 开始；其余的都是截图，不要放进图片位：\n${JSON.stringify(photos)}`
           : "\n这次的素材里没有生活照片，全是截图。不要使用 photo、collage、editorial 版式，tiles 里也不要带 photoIdx。";
-    const user = `用户确认过的年度亮点（JSON）：\n${JSON.stringify(highlights)}\n\n跨平台关联（JSON，只能使用这里给出的）：\n${JSON.stringify(body.connections || [])}\n\n用户补充的文字：${body.note || "（没有补充）"}\n${photoNote}`;
+    // 本人选了别的年份时说清楚：卡片上的年份和落款跟着它，提示词示例里的「2026」按它理解
+    const year = Number(body.year);
+    const yearNote = Number.isInteger(year) && year >= 2000 && year <= 2100 && year !== 2026 ? `\n这份总结是 ${year} 年的：卡片上要写年份时一律写 ${year}，「明年的我」指 ${year + 1} 年。下面要求里示例中的「2026」请按 ${year} 理解。` : "";
+    const user = `用户确认过的年度亮点（JSON）：\n${JSON.stringify(highlights)}\n\n跨平台关联（JSON，只能使用这里给出的）：\n${JSON.stringify(body.connections || [])}\n\n用户补充的文字：${body.note || "（没有补充）"}\n${photoNote}${yearNote}`;
     const validIds = new Set(highlights.map((h) => h.id));
     const hasLinks = Array.isArray(body.connections) && body.connections.some((c) => c && c.include !== false);
     const links = Array.isArray(body.connections) ? body.connections.filter((c) => c && c.include !== false).map((c) => ({ ...c, evidence: (Array.isArray(c.evidence) ? c.evidence : []).map(String).filter((id) => validIds.has(id)) })) : []; // 确认过的跨平台关联

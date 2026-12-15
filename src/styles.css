@@ -196,6 +196,8 @@ textarea.in { resize: vertical; min-height: 44px; }
   background: linear-gradient(to top, var(--bg) 62%, rgba(36,36,36,0));
 }
 .sticky-bar .count { font-size: 14px; color: var(--fg-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 很窄的屏（380 以下）：贴底这一条排不开，右边的按钮会伸出屏幕，把整页撑宽。中间的计数先不显示 */
+@media (max-width: 379px) { .sticky-bar .count { display: none; } }
 
 /* ---------- 进度页 ---------- */
 .progress-stage { display: grid; justify-items: center; gap: 18px; padding: 10px 0 8px; }

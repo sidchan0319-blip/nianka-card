@@ -92,10 +92,11 @@ export const DEMO_RECOGNITION = [
     facts: [
       { label: "读完", value: 17, unit: "本", raw: "17 本" }, { label: "阅读时长", value: 326, unit: "小时", raw: "326 小时" },
       { label: "最长一天", value: 4.5, unit: "小时", raw: "4.5 小时（6 月 12 日）" },
-      { label: "年度之书", value: "《我在北京送快递》", raw: "读了 3 遍" },
+      { label: "年度之书", value: "《我在北京送快递》", raw: "读了 3 遍" }, { label: "翻得最多的一本", value: "《希区柯克与特吕弗对话录》", raw: "弗朗索瓦·特吕弗 · 读了 2 遍" },
     ],
+    items: [{ label: "希区柯克与特吕弗对话录", sub: "弗朗索瓦·特吕弗", value: 2 }],
     months: READ_MONTHS.map((v, i) => ({ m: i + 1, value: v, unit: "小时" })),
-    summary: "读完 17 本，326 小时；年度之书《我在北京送快递》。不含纸书。",
+    summary: "读完 17 本，326 小时；年度之书《我在北京送快递》；《希区柯克与特吕弗对话录》（弗朗索瓦·特吕弗）读了 2 遍。不含纸书。",
   },
   { index: 6, type: "photo", category: "旅行", subject: "清晨的湖面与木栈道", period: "未知", summary: "湖景照片，画面安静，适合做整幅背景。" },
   { index: 7, type: "photo", category: "旅行", subject: "笔直的公路穿过红色山壁", period: "未知", summary: "公路照片。" },
@@ -114,9 +115,9 @@ export const DEMO_RECOGNITION = [
       { label: "年度导演", value: "希区柯克", raw: "希区柯克 · 4 部" },
     ],
     items: [
-      { label: "后窗", sub: "希区柯克", value: 2 }, { label: "迷魂记", sub: "希区柯克", value: 2 }, { label: "惊魂记", sub: "希区柯克", value: 2 },
+      { label: "后窗", sub: "希区柯克", value: 2 }, { label: "迷魂记", sub: "希区柯克", value: 2 }, { label: "惊魂记", sub: "希区柯克", value: 2 }, { label: "四百击", sub: "弗朗索瓦·特吕弗", value: 1 },
     ],
-    summary: "看过 31 部电影，96 小时；年度导演希区柯克，《后窗》《迷魂记》《惊魂记》各看了两遍。",
+    summary: "看过 31 部电影，96 小时；年度导演希区柯克，《后窗》《迷魂记》《惊魂记》各看了两遍；另有一遍《四百击》（弗朗索瓦·特吕弗）。",
   },
 ];
 
@@ -130,10 +131,10 @@ export const DEMO_ANALYSIS = {
     { id: "h6", category: "出行", title: "8 月一个人自驾青甘环线", keyInfo: "2,412 公里，租车 6 天", rawData: "出行报告 08.09 西宁租车；公路、雪山、山谷三张照片；你补充的「第一次一个人自驾」", sourceImages: [3, 7, 8, 9], copy: "2,412 公里，第一次一个人自驾。", standalone: true, issues: [] },
     { id: "h7", category: "运动", title: "跑了 386.2 公里", keyInfo: "92 次 · 平均 4.2 公里 · 最长 21.1 公里", rawData: "386.2 公里 / 92 次 / 最长一次 10 月 18 日 青岛 21.0975 公里", sourceImages: [4], copy: "92 次，386.2 公里。平均每次 4.2 公里。", standalone: true, issues: [] },
     { id: "h8", category: "运动", title: "青岛半程马拉松", keyInfo: "10 月 18 日 · 21.0975 公里", rawData: "跑步年报最长一次；跑步剪影照片；你补充的「人生第一个半马」", sourceImages: [4, 10], copy: "人生第一个半马，在海边跑完。", standalone: true, issues: ["完赛成绩截图里没有，卡片上不写配速和用时"] },
-    { id: "h9", category: "阅读", title: "读完 17 本书", keyInfo: "326 小时 · 年度之书《我在北京送快递》", rawData: "17 本 / 326 小时 / 最长一天 6 月 12 日 4.5 小时", sourceImages: [5], copy: "17 本，326 小时。", standalone: true, issues: ["阅读时长不含纸书"] },
+    { id: "h9", category: "阅读", title: "读完 17 本书", keyInfo: "326 小时 · 年度之书《我在北京送快递》", rawData: "17 本 / 326 小时 / 最长一天 6 月 12 日 4.5 小时 / 《希区柯克与特吕弗对话录》（弗朗索瓦·特吕弗）读 2 遍", sourceImages: [5], copy: "17 本，326 小时。", standalone: true, issues: ["阅读时长不含纸书"] },
     { id: "h10", category: "音乐", title: "第一次去现场", keyInfo: "11 月 · 演唱会照片", rawData: "演唱会人群照片；同月听歌 1,420 分钟为全年最高", sourceImages: [13, 2], copy: "11 月，你第一次去了现场。", standalone: true, issues: ["照片没有拍摄日期，「11 月」来自它与月度听歌的重合，请你确认"] },
     { id: "h11", category: "出行", title: "12 月的东京", keyInfo: "第一次出国", rawData: "出行报告 12.19 东京「第一次出国」；夜景照片", sourceImages: [3, 12], copy: "第一次一个人出国。", standalone: true, issues: [] },
-    { id: "h12", category: "影视", title: "看了三部希区柯克", keyInfo: "《后窗》《迷魂记》《惊魂记》 · 各两遍", rawData: "光影年报：看过 31 部、96 小时；年度导演希区柯克；《后窗》《迷魂记》《惊魂记》各 2 遍", sourceImages: [16], copy: "31 部里，有 3 部是同一个导演。", standalone: false, issues: ["「各看两遍」来自片单旁边的次数，统计到 12 月 15 日"] },
+    { id: "h12", category: "影视", title: "看了三部希区柯克", keyInfo: "《后窗》《迷魂记》《惊魂记》 · 各两遍", rawData: "光影年报：看过 31 部、96 小时；年度导演希区柯克；《后窗》《迷魂记》《惊魂记》各 2 遍；《四百击》（弗朗索瓦·特吕弗）1 遍", sourceImages: [16], copy: "31 部里，有 3 部是同一个导演。", standalone: false, issues: ["「各看两遍」来自片单旁边的次数，统计到 12 月 15 日"] },
   ],
   connections: [
     { id: "c1", title: "6 月，你把路上的时间给了书桌", evidence: ["h7", "h9"], detail: "跑步 12 公里，全年最低；阅读 46 小时，全年最高。", caution: "只是时间上的重合，不一定是因果。" },
@@ -176,30 +177,6 @@ export const DEMO_PLAN = {
     { id: "c13", layout: "tiles", chapter: "高光", palette: P.coal, eyebrow: "年度图鉴", title: "如果 2026 只留四样。", tiles: [{ k: "年度主题曲", v: "《秦皇岛》" }, { k: "年度坐标", v: "青岛 36.07°N" }, { k: "年度关键词", v: "一个人 · 在路上" }, { k: "年度代表物", v: "跑鞋", photoIdx: 14 }], source: ["h2", "h4", "h7"], sourceLabel: "从你上传的 16 张截图和照片里挑出" },
     { id: "c14", layout: "quote", chapter: "收尾", palette: { paper: "#EFE9DC", ink: "#1C1B19", accent: "#D8402C" }, eyebrow: "写给自己", lines: ["上半年看湖，", "下半年看海。", "一个人，", "也走了很远。"], body: "2026，你去了 4 座城市，跑了 386 公里，读完 17 本书。", source: ["h4", "h7", "h9"], sourceLabel: "" },
     { id: "c15", layout: "identity", chapter: "收尾", palette: P.cream, eyebrow: "2026 年度身份", lines: ["一个人，", "也走了很远。"], stats: [{ v: "9,842", u: "分钟", k: "戴着耳机" }, { v: "4", u: "座城市", k: "最远到东京" }, { v: "386.2", u: "公里", k: "跑步" }, { v: "17", u: "本", k: "读完" }], keywords: ["同一把声音", "一本读几遍", "一个人上路"], body: "一个耳机里放着万能青年旅店、一本书翻来覆去读、一个人也照样上路的人。", source: ["h1", "h4", "h7", "h9"], sourceLabel: "" },
-  ],
-};
-
-// 演示模式的「猜你喜欢」：按示例里读出的偏好，推荐今年没出现过的创作者的真实作品。理由先写偏好，再写这部作品接在哪里；basis 是依据的亮点 id。
-export const DEMO_RECOMMENDATION = {
-  音乐: [
-    { title: "八匹马", creator: "惘闻", year: 2014, reason: "因为你今年偏爱星、山、海的字眼，给你《八匹马》。一张几乎没有人声的器乐专辑，一首就是一段长途。", basis: ["h2"] },
-    { title: "山河水", creator: "窦唯", year: 1998, reason: "因为你今年耳机里放着万能青年旅店，给你《山河水》。人声漂在山水和市井声上面，整张很静。", basis: ["h1"] },
-    { title: "县城记", creator: "五条人", year: 2009, reason: "因为你今年偏爱山、海的字眼，给你《县城记》。用海丰话唱小城的路、海和人事，像在路上听人聊天。", basis: ["h2"] },
-  ],
-  出行: [
-    { title: "禅与摩托车维修艺术", creator: "罗伯特·波西格", year: 1974, reason: "因为你今年习惯一个人出门，给你《禅与摩托车维修艺术》。父子俩骑摩托横穿美国，一路都在想怎样把日子过好。", basis: ["h6"] },
-    { title: "失落的卫星", creator: "刘子超", year: 2020, reason: "因为你今年的路线多往西走，给你《失落的卫星》。一个人在中亚走了很久，写那些没有游客的城。", basis: ["h4"] },
-    { title: "完美的日子", creator: "维姆·文德斯", year: 2023, reason: "因为你今年习惯一个人出门，给你《完美的日子》。一个人在东京把每天过成同一种样子，看完会很想慢下来。", basis: ["h11"] },
-  ],
-  运动: [
-    { title: "天生就会跑", creator: "克里斯托弗·麦克杜格尔", year: 2009, reason: "因为你今年跑步跟着季节涨落，给你《天生就会跑》。跟着墨西哥山里最能跑的一族人，重新想人为什么跑步。", basis: ["h7"] },
-    { title: "长跑者的寂寞", creator: "托尼·理查德森", year: 1962, reason: "因为你今年有跑步的习惯，给你《长跑者的寂寞》。一个少年在晨跑里把一辈子想了一遍。", basis: ["h7"] },
-    { title: "京都马拉松", creator: "每年 2 月", year: null, reason: "因为你今年跑过了第一个半马，给你京都马拉松。二月绕着古寺和河岸跑，不少人拿它当第一场全马。", basis: ["h8"] },
-  ],
-  阅读: [
-    { title: "扫地出门", creator: "马修·德斯蒙德", year: 2018, reason: "因为你今年偏爱写普通人的非虚构，给你《扫地出门》。它写房子，也写被房子赶出去的人。", basis: ["h9"] },
-    { title: "过渡劳动", creator: "孙萍", year: 2024, reason: "因为你今年把一本劳动者的书读了又读，给你《过渡劳动》。一个学者跟着外卖骑手做了很久调查，写平台怎样派单。", basis: ["h9"] },
-    { title: "岂不怀归：三和青年调查", creator: "田丰 · 林凯玄", year: 2020, reason: "因为你今年读的多是普通人的日子，给你《岂不怀归》。两个社会学者写深圳三和靠日结过活的年轻人。", basis: ["h9"] },
   ],
 };
 

@@ -1,7 +1,7 @@
 // 高清导出：单张 PNG / JPEG、整套长图、ZIP 打包、系统分享。
 // 贺卡本来就用真实的 HTML 排版，导出只是把同一份排版按倍率画成图片——所见即所得。
 import { domToBlob, domToCanvas } from "../vendor/modern-screenshot/index.mjs";
-import { state, setState } from "./store.js";
+import { state, setState, yearOf } from "./store.js";
 import { h, ensureFonts } from "./util.js";
 import { renderCard, fitCard, CARD_W, CARD_H, EXPORT_PX } from "./cards.js";
 import { sheet, button, icon, toast } from "./ui.js";
@@ -9,7 +9,7 @@ import { makeZip } from "./zip.js";
 
 const pad2 = (n) => String(n).padStart(2, "0");
 const scaleOf = (ratio) => EXPORT_PX[ratio].w / CARD_W;
-export const fileStem = (i) => `2026年度贺卡-${pad2(i + 1)}`;
+export const fileStem = (i) => `${yearOf()}年度贺卡-${pad2(i + 1)}`;
 
 function waitImages(el) {
   return Promise.all([...el.querySelectorAll("img")].map((i) => (i.complete && i.naturalWidth ? i.decode().catch(() => {}) : new Promise((r) => ((i.onload = r), (i.onerror = r))))));
@@ -50,17 +50,18 @@ export function elementCanvas(el, scale = 2, prepare = null) {
   });
 }
 
-// 单张贺卡 -> Blob。3:4 输出 1440×1920，9:16 输出 1080×1920
-export function cardBlob(spec, { type = "png", ratio = state.ratio, page, total } = {}) {
+// 单张贺卡 -> Blob。3:4 输出 1440×1920，9:16 输出 1080×1920。
+// scale：另指定倍数（分享图要 1080×1440 时传 2.25）；share：分享图里不带来源和按钮
+export function cardBlob(spec, { type = "png", ratio = state.ratio, page, total, scale, share = false } = {}) {
   const jpeg = type === "jpeg";
   return withRendered(spec, ratio, (el) =>
     domToBlob(el, {
       type: jpeg ? "image/jpeg" : "image/png",
       quality: 0.94,
-      scale: scaleOf(ratio),
+      scale: scale || scaleOf(ratio),
       backgroundColor: jpeg ? getComputedStyle(el).backgroundColor : null, // PNG 保留透明圆角，JPEG 需要实色
       maximumCanvasSize: 16384,
-    }), { page, total });
+    }), { page, total, share });
 }
 
 export function cardCanvas(spec, ratio, scale = 2, pageCtx = {}) {
@@ -87,7 +88,7 @@ export async function longImages(cards, ratio = state.ratio, { scale = 2, gap = 
       y += ch + gap;
     }
     const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.92));
-    outs.push({ blob, name: `2026年度贺卡-长图-${pad2(outs.length + 1)}.jpg` });
+    outs.push({ blob, name: `${yearOf()}年度贺卡-长图-${pad2(outs.length + 1)}.jpg` });
     batch = [];
     height = 2 * pad;
   };
@@ -136,7 +137,7 @@ export function saveImage(blob, name, { title = "保存这张贺卡" } = {}) {
   download(blob, name);
 }
 
-export async function shareBlob(blob, name, { title = "给自己的 2026 年度贺卡", text = "" } = {}) {
+export async function shareBlob(blob, name, { title = `给自己的 ${yearOf()} 年度贺卡`, text = "" } = {}) {
   const file = new File([blob], name, { type: blob.type });
   if (navigator.canShare?.({ files: [file] })) {
     try {
@@ -151,6 +152,12 @@ export async function shareBlob(blob, name, { title = "给自己的 2026 年度�
 }
 
 // ---------- 导出面板 ----------
+// 年度人格卡的分享图：固定 1080×1440（3:4 画到 2.25 倍），依据只留文字
+export async function shareCard(spec, { page, total, filename, title } = {}) {
+  const blob = await cardBlob(spec, { ratio: "3:4", scale: 2.25, page, total, share: true });
+  await shareBlob(blob, filename || `${fileStem(0)}-人格.png`, { title: title || `我的 ${yearOf()} 年度人格` });
+}
+
 export function openExport({ cards, startIndex = 0, quick = "" } = {}) {
   const list = cards || state.plan?.cards.filter((c) => !c.hidden) || [];
   if (!list.length) return toast("还没有可以导出的贺卡");
@@ -187,11 +194,11 @@ export function openExport({ cards, startIndex = 0, quick = "" } = {}) {
   const saveAll = () => guard(async () => {
     const blobs = [];
     for (let i = 0; i < list.length; i++) blobs.push({ name: `${fileStem(i)}.${fmtState.type}`, blob: await cardBlob(list[i], { type: fmtState.type, ratio, page: i + 1, total: list.length }) });
-    done(await zipBlobs(blobs), `2026年度贺卡-全部${list.length}张.zip`, { many: true });
+    done(await zipBlobs(blobs), `${yearOf()}年度贺卡-全部${list.length}张.zip`, { many: true });
   }, "打包没有成功，再试一次");
   const saveLong = () => guard(async () => {
     const outs = await longImages(list, ratio);
-    if (outs.length === 1) done(outs[0].blob, outs[0].name, { title: "2026 年度贺卡 · 长图" });
+    if (outs.length === 1) done(outs[0].blob, outs[0].name, { title: `${yearOf()} 年度贺卡 · 长图` });
     else {
       outs.forEach((o) => download(o.blob, o.name));
       setState({ exported: true });

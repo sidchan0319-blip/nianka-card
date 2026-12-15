@@ -1,6 +1,6 @@
 // 界面公共件：顶栏、卡片缩放框、底部面板、轻提示、图标
 import { h, uid } from "./util.js";
-import { state } from "./store.js";
+import { state, yearOf } from "./store.js";
 import { renderCard, fitCard, CARD_W, CARD_H } from "./cards.js";
 import { go, actions } from "./router.js";
 
@@ -67,10 +67,10 @@ export function renderTopbar() {
     h("span", { text: state.status?.ai === "none" ? "离线" : demo ? "演示模式" : "AI 在线" }),
   );
   let left;
-  if (v === "home") left = h("a", { class: "brand", href: "./" }, h("span", { class: "brand-mark", text: "26" }), h("span", { text: "年度贺卡" }));
+  if (v === "home") left = h("a", { class: "brand", href: "./" }, h("span", { class: "brand-mark", text: String(yearOf()).slice(2) }), h("span", { text: "年度贺卡" }));
   else {
-    const backTo = v === "grid" ? "viewer" : v === "highlights" ? (state.analysis?.demo ? "collect" : "collect") : "collect";
-    const label = v === "grid" ? "返回翻卡" : v === "highlights" ? "返回素材" : "首页";
+    const backTo = v === "grid" ? "viewer" : v === "questions" ? "highlights" : "collect";
+    const label = v === "grid" ? "返回翻卡" : v === "questions" ? "返回亮点" : v === "highlights" ? "返回素材" : "首页";
     left = h("div", { class: "tb-left" }, h("button", { class: "btn btn-ghost btn-sm", onclick: () => go(backTo), type: "button" }, icon("back", 16), h("span", { text: label })), h("span", { class: "tb-title", text: TITLES[v] || "" }));
   }
   const right = h("div", { class: "tb-right" }, v === "home" ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => actions.sample?.() }, icon("image", 16), h("span", { text: "看示例" })) : null, status);

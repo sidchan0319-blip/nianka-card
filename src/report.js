@@ -1,32 +1,85 @@
 // 结果页：全屏翻卡（沉浸浏览）与整理台（编辑、排序、隐藏、导出）
-import { state, setState, visibleCards } from "./store.js";
+import { state, setState, visibleCards, yearOf } from "./store.js";
 import { go } from "./router.js";
 import { h, fmt, deepClone, prefersReducedMotion } from "./util.js";
-import { button, icon, toast, sheet, cardFrame } from "./ui.js";
-import { animateCard, EXPORT_PX, FIELDS, LAYOUTS, LAYOUT_LABEL } from "./cards.js";
+import { button, icon, toast, sheet, cardFrame, lightbox, maskStyle } from "./ui.js";
+import { animateCard, EXPORT_PX, FIELDS, LAYOUTS, LAYOUT_LABEL, setYear } from "./cards.js";
 import { design, credit } from "./api.js";
-import { openExport, cardBlob, shareBlob, fileStem, saveImage } from "./export.js";
+import { openExport, cardBlob, shareBlob, shareCard, fileStem, saveImage } from "./export.js";
 import { mountMotion, planFor } from "./motion.js";
 import { mountInteractions } from "./interaction.js";
 import { reroll } from "./fortune.js";
+import { openAnswerSheet } from "./flow.js";
+import { mountShell, playIntro, lowPerf } from "./shell.js";
 
 const images = () => state.images.map((i) => i.dataUrl);
 const pad2 = (n) => String(n).padStart(2, "0");
 const STILL = { dir: 1, mag: 0, ry: 0, rz: 0 }; // 不做动效时，卡片只按原来的方式淡出、缩小
 
 // ---------- 全屏翻卡 ----------
+const GOLD = "#D9A441";
+// 章节按顺序归并：相邻的同名章算一章
+const chaptersOf = (cards) => {
+  const out = [];
+  cards.forEach((c, i) => {
+    const name = String(c.chapter || "").trim() || "这一年";
+    const last = out[out.length - 1];
+    if (last && last.name === name) last.last = i;
+    else out.push({ name, first: i, last: i });
+  });
+  return out;
+};
+// 金色刻度弧：走到第几页，亮到第几格
+function tickArc(i, total) {
+  const N = 28, on = Math.round(((i + 1) / Math.max(1, total)) * N), cx = 60, cy = 58, r = 46;
+  const ticks = Array.from({ length: N }, (_, k) => {
+    const a = Math.PI + (k / (N - 1)) * Math.PI, big = k % 7 === 0, r1 = r - (big ? 9 : 5);
+    return h("svg:line", { x1: (cx + Math.cos(a) * r1).toFixed(1), y1: (cy + Math.sin(a) * r1).toFixed(1), x2: (cx + Math.cos(a) * r).toFixed(1), y2: (cy + Math.sin(a) * r).toFixed(1), stroke: k < on ? GOLD : "rgba(243,238,228,.28)", "stroke-width": big ? 1.3 : 0.8 });
+  });
+  return h("svg:svg", { class: "vp-arc", viewBox: "0 0 120 66", "aria-hidden": "true" }, h("svg:path", { d: `M${cx - r} ${cy} A${r} ${r} 0 0 1 ${cx + r} ${cy}`, fill: "none", stroke: GOLD, "stroke-width": 0.7, opacity: 0.3 }), ticks);
+}
+// 右栏（手机上在卡片下面）写什么：年度数字取卡上最要紧的那个数，短评取正文第一句
+const keyNumber = (c) => {
+  if (c.layout === "stat" && c.number != null) return `${fmt(c.number)}${c.unit ? ` ${c.unit}` : ""}`;
+  if (c.layout === "photo" && c.chip) return String(c.chip);
+  const t = String(c.title || (c.lines || [])[0] || c.eyebrow || "").split("\n")[0];
+  return t.length > 16 ? `${t.slice(0, 15)}…` : t;
+};
+const shortLine = (c) => {
+  const t = String(c.body || c.blurb || c.aside || "").split(/[。！？]/)[0].trim();
+  return t.length > 46 ? `${t.slice(0, 45)}…` : t;
+};
+function metaPanel(c, i, total, ch, ci) {
+  return h(
+    "aside",
+    { class: "vp-meta", "aria-hidden": "true" },
+    tickArc(i, total),
+    h("p", { class: "vp-chapter" }, h("b", { text: pad2(ci + 1) }), h("span", { text: ch.name })),
+    h("p", { class: "vp-num", text: keyNumber(c) }),
+    shortLine(c) ? h("p", { class: "vp-line", text: shortLine(c) }) : null,
+    c.sourceLabel ? h("p", { class: "vp-src", text: `来源：${c.sourceLabel}` }) : null,
+    h("p", { class: "vp-page" }, pad2(i + 1), h("em", { text: ` / ${pad2(total)}` })),
+  );
+}
+
 export function mountViewer(opts = {}) {
   if (!state.plan) return go("home");
+  setYear(yearOf());
   const cards = visibleCards();
   const ratio = state.ratio;
   const reduce = prefersReducedMotion();
+  const still = reduce || lowPerf(); // 减弱动态效果或机器吃力：外壳不演，直接是清晰的终态
   const seed = state.seed || 1;
+  const chapters = chaptersOf(cards);
+  const chapterOf = (i) => Math.max(0, chapters.findIndex((c) => i >= c.first && i <= c.last));
+  const narrow = () => matchMedia("(max-width: 760px)").matches;
   const deck = h("div", { class: "deck", tabindex: "-1", "aria-label": "年度贺卡，上下滑动翻页" });
-  // 上下要留给导航栏和翻页提示；桌面端允许略微放大，不然 480 宽的卡片在大屏上显得小
-  const room = () => deck.clientHeight - 150;
+  // 上下要留给导航和纸扇；手机上卡片在上、文字在下，桌面左图右文。桌面端允许略微放大，不然 480 宽的卡片在大屏上显得小
+  const room = () => deck.clientHeight - (narrow() ? 396 : 182);
   const pages = cards.map((spec, i) => {
+    const ci = chapterOf(i);
     const fr = cardFrame(spec, { page: i + 1, total: cards.length, animate: !reduce, ratio }, { maxHeight: room, maxScale: 1.2 });
-    const pg = h("section", { class: "vpage", "data-i": i, "aria-label": `第 ${i + 1} 张` }, h("div", { class: "vpage-inner" }, fr.wrap));
+    const pg = h("section", { class: `vpage${ci === 0 ? " is-chapter" : ""}${spec.layout === "fortune" ? " is-last" : ""}`, "data-i": i, "aria-label": `第 ${i + 1} 张` }, h("div", { class: "vpage-inner" }, fr.wrap), metaPanel(spec, i, cards.length, chapters[ci], ci));
     deck.append(pg);
     return { pg, fr, card: fr.card, i, active: false };
   });
@@ -37,22 +90,35 @@ export function mountViewer(opts = {}) {
   const num = h("span", { class: "hud-num" }, pad2(1));
   const bar = h("i", { class: "hud-bar" });
   const touch = matchMedia("(pointer:coarse)").matches;
-  const hint = h("div", { class: "swipe-hint" }, h("span", { text: touch ? "上滑，拆下一张" : "滚动或按 ↓，拆下一张" }), h("i", null, icon("down", 16)));
+  const hint = h("div", { class: "swipe-hint" }, h("span", { text: touch ? "上滑翻卡，左右滑换章" : "滚动翻卡，← → 换章" }), h("i", null, icon("down", 16)));
+  const leave = () => go("home", { keepScroll: true, fromLeft: true });
+  const reanswer = () => openAnswerSheet({ onDone: () => go("viewer", { index: current() }) });
   const hud = h(
     "div",
     { class: "hud" },
     h(
       "div",
       { class: "hud-top" },
-      h("button", { class: "hud-btn", type: "button", onclick: () => go("grid"), title: "整理台" }, h("i", { class: "grid-glyph" }, h("i"), h("i"), h("i"), h("i")), h("span", { text: "整理台" })),
+      h(
+        "div",
+        { class: "hud-left" },
+        h("button", { class: "hud-btn", type: "button", onclick: leave, title: "回到书桌" }, icon("back", 16), h("span", { text: "书桌" })),
+        h("button", { class: "hud-btn", type: "button", onclick: () => go("grid"), title: "整理台" }, h("i", { class: "grid-glyph" }, h("i"), h("i"), h("i"), h("i")), h("span", { text: "整理台" })),
+      ),
       h("div", { class: "hud-mid" }, h("span", { class: "hud-count" }, num, h("em", { text: ` / ${pad2(cards.length)}` })), h("div", { class: "hud-track" }, bar)),
-      h("button", { class: "hud-btn", type: "button", onclick: () => openExport({ cards, startIndex: current() }), title: "导出" }, icon("download", 18), h("span", { text: "导出" })),
+      h(
+        "div",
+        { class: "hud-right" },
+        state.questions?.length ? h("button", { class: "hud-btn", type: "button", onclick: reanswer, title: "改一改我的回答" }, icon("edit", 16), h("span", { text: "改答" })) : null,
+        h("button", { class: "hud-btn", type: "button", onclick: () => openExport({ cards, startIndex: current() }), title: "导出" }, icon("download", 18), h("span", { text: "导出" })),
+      ),
     ),
     hint,
   );
-  const prevB = h("button", { class: "nav-btn prev", type: "button", "aria-label": "上一张", onclick: () => jump(-1) }, icon("back", 22));
-  const nextB = h("button", { class: "nav-btn next", type: "button", "aria-label": "下一张", onclick: () => jump(1) }, icon("chev", 22));
+  const prevB = h("button", { class: "nav-btn prev", type: "button", "aria-label": "上一章", onclick: () => goChapter(chapterOf(current()) - 1) }, icon("back", 22));
+  const nextB = h("button", { class: "nav-btn next", type: "button", "aria-label": "下一章", onclick: () => goChapter(chapterOf(current()) + 1) }, icon("chev", 22));
   const el = h("div", { class: "viewer" }, deck, hud, prevB, nextB);
+  const shell = mountShell({ el, chapters, onJump: goChapter });
   document.body.classList.add("is-locked");
 
   let raf = 0;
@@ -61,7 +127,7 @@ export function mountViewer(opts = {}) {
     motion?.place(); // 装饰要避开文字，得等卡片量完尺寸再摆
     update(true);
   };
-  let lastIdx = -1, lastAtEnd = false;
+  let lastIdx = -1, lastAtEnd = false, lastCh = -1;
   const current = () => {
     const idx = Math.round(deck.scrollTop / Math.max(1, deck.clientHeight));
     return Math.max(0, Math.min(pages.length - 1, idx));
@@ -93,15 +159,21 @@ export function mountViewer(opts = {}) {
     }
     const idx = current();
     const atEnd = Math.round(deck.scrollTop / vh) >= pages.length; // 已经翻到最后一屏（收尾页）
-    if (idx !== lastIdx || atEnd !== lastAtEnd || force) {
+    const ch = chapterOf(idx);
+    if (idx !== lastIdx || atEnd !== lastAtEnd || ch !== lastCh || force) {
       lastAtEnd = atEnd;
       lastIdx = idx;
+      if (ch !== lastCh || force) {
+        lastCh = ch;
+        shell.set(ch); // 章内翻卡不转纸扇，只有换章才转
+      }
       num.textContent = pad2(idx + 1);
       const total = deck.scrollHeight - deck.clientHeight;
       bar.style.width = `${total > 0 ? (deck.scrollTop / total) * 100 : 100}%`;
       hint.classList.toggle("hide", idx > 0);
-      prevB.disabled = idx <= 0;
-      nextB.disabled = atEnd;
+      const ci = chapterOf(idx);
+      prevB.disabled = ci <= 0;
+      nextB.disabled = ci >= chapters.length - 1;
       document.title = `${idx + 1}/${cards.length} · 给自己的年度贺卡`;
     }
     raf = 0;
@@ -111,34 +183,108 @@ export function mountViewer(opts = {}) {
     const idx = Math.min(pages.length, Math.max(0, current() + dir));
     deck.scrollTo({ top: idx * deck.clientHeight, behavior: reduce ? "instant" : "smooth" }); // 减弱动态效果时直接跳过去
   };
+
+  // 换章：旧卡缩回原槽，纸扇恢复清晰并绕轴转一格，新卡抽出，背景再次虚化，页码同步。约 550ms。连点时上一段先走完
+  let seq = null;
+  function goChapter(ci) {
+    const target = chapters[ci];
+    if (!target) return;
+    const from = chapterOf(current());
+    if (ci === from && !seq) return;
+    const move = () => {
+      deck.scrollTop = target.first * deck.clientHeight;
+      const p = pages[target.first];
+      if (!still) {
+        p.card.classList.remove("is-extract");
+        void p.card.offsetWidth;
+        p.card.classList.add("is-extract");
+      }
+      update(true);
+    };
+    seq?.flush();
+    if (still) return move();
+    const cur = pages[Math.max(0, Math.min(pages.length - 1, current()))];
+    const s = { timers: [], moved: false };
+    s.flush = () => {
+      s.timers.forEach(clearTimeout);
+      if (!s.moved) move();
+      cur.card.classList.remove("is-retract");
+      if (seq === s) seq = null;
+    };
+    seq = s;
+    cur.card.classList.add("is-retract");
+    shell.set(ci);
+    shell.focus(430);
+    s.timers.push(setTimeout(() => { move(); s.moved = true; }, 230));
+    s.timers.push(setTimeout(() => pages[target.first].card.classList.remove("is-extract"), 620));
+    s.timers.push(setTimeout(() => el.classList.remove("sh-focus"), 430));
+    s.timers.push(setTimeout(() => { cur.card.classList.remove("is-retract"); if (seq === s) seq = null; }, 380));
+  }
+
   const onKey = (e) => {
-    const map = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1 };
+    if (e.key === "Escape") return leave();
+    if (e.key === "ArrowLeft") return goChapter(chapterOf(current()) - 1);
+    if (e.key === "ArrowRight") return goChapter(chapterOf(current()) + 1);
+    const map = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 };
     if (e.key === " ") return jump(e.shiftKey ? -1 : 1);
     if (map[e.key]) {
       e.preventDefault();
       jump(map[e.key]);
-    } else if (e.key === "Escape") go("grid");
+    }
+  };
+  // 人格卡上的依据：回答直接看；亮点可以点回原图
+  const onEvidence = (e) => {
+    const spec = cards.find((c) => c.layout === "persona");
+    const ev = spec?.evidence?.[e.detail.index];
+    if (!ev) return;
+    const body =
+      ev.type === "answer"
+        ? h("div", { class: "ev-body" }, h("p", { class: "sheet-text", text: ev.text }), h("p", { class: "ev-answer" }, "你的回答：", h("b", { text: `「${ev.answer}」` })), h("p", { class: "fine", text: "来年推荐里，这一类只按这个回答排。" }))
+        : h(
+            "div",
+            { class: "ev-body" },
+            ...(ev.ids || []).map((id) => state.analysis?.highlights?.find((x) => x?.id === id)).filter(Boolean).map((hl) => {
+              const sources = (hl.sourceImages || []).map((i) => state.images[i]).filter(Boolean);
+              return h("div", { class: "ev-hl" }, h("b", { text: hl.title }), hl.keyInfo ? h("p", { class: "fine", text: hl.keyInfo }) : null, sources.length ? h("div", { class: "source-grid" }, sources.map((im) => h("button", { class: "source-img", type: "button", onclick: () => lightbox(im, { caption: im.name }) }, h("img", { src: im.dataUrl, alt: im.name }), (im.mask || []).map((r) => h("i", { class: "thumb-mask", style: maskStyle(r) }))))) : null);
+            }),
+          );
+    let s;
+    s = sheet({
+      title: ev.type === "answer" ? "这个称号从哪来" : "这句话的依据",
+      subtitle: "每一句判断都能回到你的记录或你的回答。",
+      className: "sheet-source",
+      body,
+      actions: [button("知道了", { onClick: () => s.close() }), button("改一改回答", { variant: "primary", onClick: () => { s.close(); reanswer(); } })],
+    });
   };
   const onResize = () => layout();
   let ix = null; // 翻卡里的互动，挂上之后离开时统一解绑
   deck.addEventListener("scroll", schedule, { passive: true });
+  deck.addEventListener("persona:evidence", onEvidence);
   window.addEventListener("resize", onResize);
   window.addEventListener("keydown", onKey);
   document.getElementById("topbar").replaceChildren();
-  requestAnimationFrame(() => {
-    layout();
-    const start = Math.min(pages.length - 1, Math.max(0, Number(opts.index) || 0));
-    if (start > 0) {
-      deck.scrollTop = start * deck.clientHeight;
-      update(true);
-    }
+
+  const ready = () => {
+    const start = Math.min(pages.length, Math.max(0, Number(opts.index) || 0)); // 等于张数时是收尾页
+    if (start > 0) deck.scrollTop = start * deck.clientHeight;
     deck.focus({ preventScroll: true });
+    update(true);
     if (!reduce) {
-      ix = mountInteractions({ deck, pages, jump, render: update, current });
+      // 横向甩动交给换章，竖向翻卡照旧
+      ix = mountInteractions({ deck, pages, jump: (d) => goChapter(chapterOf(current()) + d), render: update, current });
       hintOnce();
     }
     // 缩放框的观察器会在这一帧末尾再量一次宽度、重写一次缩放；下一帧补一次，翻页的侧滑和转角才不会丢
     requestAnimationFrame(() => update(true));
+  };
+  const play = !still && !state.entered; // 入场只在这一套第一次打开时演
+  state.entered = true;
+  requestAnimationFrame(() => {
+    pages.forEach((p) => p.fr.fit());
+    motion?.place();
+    if (!play) return ready();
+    playIntro({ el, shell, onDone: ready });
   });
   // 这一轮开了哪些玩法，第一次进来时说一声，省得没人发现。
   // 等封面进场演完再出，免得两条信息抢同一眼；这期间已经自己往下翻的，不用再教
@@ -150,29 +296,33 @@ export function mountViewer(opts = {}) {
     hintT = setTimeout(() => {
       if (gone || current() > 0) return;
       const fine = matchMedia("(hover:hover) and (pointer:fine)").matches;
-      const word = { draw: "抽一张", scratch: "刮一刮", shake: "摇一摇", fling: "左右甩动翻页", parallax: fine ? "移动指针有视差" : "转动手机有视差", magnet: "小装饰会跟着躲", dent: "按下去有压痕", stamp: "点空白处盖章" };
+      const word = { draw: "抽一张", scratch: "刮一刮", shake: "摇一摇", fling: "左右甩动换章", parallax: fine ? "移动指针有视差" : "转动手机有视差", magnet: "小装饰会跟着躲", dent: "按下去有压痕", stamp: "点空白处盖章" };
       toast([f.ritual, ...(f.interactions || [])].map((k) => word[k]).filter(Boolean).join(" · "), { ms: 4800 });
-    }, 1500);
+    }, play ? 3200 : 1500);
   };
   return {
     el,
     cleanup: () => {
       gone = true;
       clearTimeout(hintT);
+      seq?.flush();
       ix?.();
+      shell.destroy();
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKey);
       document.body.classList.remove("is-locked");
-      document.title = "给自己的年度贺卡 · 2026";
+      document.title = `给自己的年度贺卡 · ${yearOf()}`;
     },
   };
 }
 
 function endPage(total) {
   const cards = visibleCards();
-  // 有身份卡就分享身份卡；没有就分享最后一张内容卡（末位固定是签卡，不拿它当分享卡）
-  const share = cards.find((c) => c.layout === "identity") || cards.filter((c) => c.layout !== "fortune").slice(-1)[0];
+  // 优先分享人格卡；没有就分享身份卡；再没有就最后一张内容卡（末位固定是签卡，不拿它当分享卡）
+  const persona = cards.find((c) => c.layout === "persona");
+  const share = persona || cards.find((c) => c.layout === "identity") || cards.filter((c) => c.layout !== "fortune").slice(-1)[0];
+  const at = cards.indexOf(share);
   return h(
     "section",
     { class: "vpage vpage-end", "aria-label": "翻完了" },
@@ -185,12 +335,17 @@ function endPage(total) {
       h(
         "div",
         { class: "end-actions" },
-        button("全部保存", { variant: "primary", size: "lg", icon: "download", onClick: () => openExport({ cards }) }),
-        button("分享年度身份卡", { variant: "ghost", size: "lg", icon: "share", onClick: async () => {
-          if (!share) return;
-          const blob = await cardBlob(share, { page: cards.indexOf(share) + 1, total: cards.length });
-          await shareBlob(blob, `${fileStem(cards.indexOf(share))}.png`);
-        } }),
+        persona
+          ? button("分享年度人格卡 1080×1440", { variant: "primary", size: "lg", icon: "share", onClick: () => shareCard(persona, { page: at + 1, total: cards.length, filename: `${yearOf()}年度人格.png` }).catch((e) => (console.error(e), toast("人格卡没有生成成功，再试一次", { type: "error", ms: 6000 }))) })
+          : null,
+        state.questions?.length ? button("改一改我的回答", { variant: "ghost", size: "lg", icon: "edit", onClick: () => openAnswerSheet({ onDone: () => go("viewer", { index: cards.length }) }) }) : null,
+        button("全部保存", { variant: persona ? "ghost" : "primary", size: "lg", icon: "download", onClick: () => openExport({ cards }) }),
+        !persona && share
+          ? button("分享年度身份卡", { variant: "ghost", size: "lg", icon: "share", onClick: async () => {
+              const blob = await cardBlob(share, { page: cards.indexOf(share) + 1, total: cards.length });
+              await shareBlob(blob, `${fileStem(cards.indexOf(share))}.png`);
+            } })
+          : null,
         button("保存我的年度画像 PDF", { variant: "ghost", size: "lg", icon: "download", onClick: async () => {
           try {
             const { saveProfilePdf } = await import("./pdf.js");
@@ -202,7 +357,7 @@ function endPage(total) {
         } }),
         button("去整理台调整", { variant: "ghost", size: "lg", onClick: () => go("grid") }),
       ),
-      h("p", { class: "end-brand", text: state.plan.demo ? "演示模式 · 来自内置示例" : `${credit().reader || "智谱 GLM"} 读懂你的 2026 · ZCode 制作` }),
+      h("p", { class: "end-brand", text: state.plan.demo ? "示例 · 来自内置的虚构记录" : `${credit().reader || "智谱 GLM"} 读懂你的 ${yearOf()} · ZCode 制作` }),
     ),
   );
 }
@@ -236,12 +391,14 @@ export function mountGrid() {
         "div",
         { class: "toolbar" },
         button("全屏浏览", { icon: "expand", onClick: () => go("viewer") }),
+        state.questions?.length ? button("改答", { icon: "edit", onClick: () => openAnswerSheet({ onDone: () => go("grid", { keepScroll: true }) }) }) : null,
         ratioSeg,
         button("分享卡", { icon: "share", onClick: async () => {
-          const c = cards.find((x) => x.layout === "identity" && !x.hidden) || visibleCards().filter((x) => x.layout !== "fortune").slice(-1)[0];
+          const c = cards.find((x) => x.layout === "persona" && !x.hidden) || cards.find((x) => x.layout === "identity" && !x.hidden) || visibleCards().filter((x) => x.layout !== "fortune").slice(-1)[0];
           if (!c) return toast("没有可以分享的贺卡");
+          if (c.layout === "persona") return shareCard(c, { page: visibleCards().indexOf(c) + 1, total: visibleCards().length, filename: `${yearOf()}年度人格.png` });
           const blob = await cardBlob(c, { page: visibleCards().indexOf(c) + 1, total: visibleCards().length });
-          await shareBlob(blob, "2026年度身份卡.png", { title: "我的 2026 年度身份" });
+          await shareBlob(blob, `${yearOf()}年度身份卡.png`, { title: `我的 ${yearOf()} 年度身份` });
         } }),
         button("生成长图", { icon: "image", onClick: () => openExport({ quick: "long" }) }),
         button("全部导出 ZIP", { variant: "primary", icon: "download", onClick: () => openExport({ quick: "zip" }) }),

@@ -11,6 +11,23 @@ import { recommend, activeHl } from "./qa.js";
 // 名录、排除规则和归一化都在 shared/catalog.js
 // 签卡上每行的小标签：这一类往哪边走
 const SUFFIX = { music: "下一张", film: "下一部", game: "下一款", read: "下一本", sport: "再远一点", travel: "下一站", health: "多懂一点", spend: "换个角度" };
+export const ritualOf = (seed) => RITUALS[Math.floor(seeded(seed ^ 0x51ed)() * 3)];
+// 这一次的互动项（甩动翻页之外再开 1 到 3 项）
+const extrasOf = (seed) => {
+  const r = seeded((seed ^ 0x9e3779b9) >>> 0);
+  return shuffle(["parallax", "magnet", "dent", "stamp"], r).slice(0, 1 + Math.floor(r() * 3)).sort().join();
+};
+
+// 给新一轮生成抽种子：仪式和互动项不跟上一轮重样（同一个人连着做两次，一眼能看出是新的）
+let lastRitual = "", lastExtras = "";
+export function freshSeed() {
+  let seed = rollSeed();
+  for (let tries = 0; tries < 24 && (ritualOf(seed) === lastRitual || extrasOf(seed) === lastExtras); tries++) seed = rollSeed();
+  lastRitual = ritualOf(seed);
+  lastExtras = extrasOf(seed);
+  return seed;
+}
+
 // 来年推荐：歌、电影、游戏各一组；这三类都拿不出有依据的推荐时，才轮到别的类别
 const ORDER = ["music", "film", "game"], REST = ["read", "sport", "travel", "health", "spend"];
 

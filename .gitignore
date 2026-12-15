@@ -10,3 +10,6 @@
 # 系统与编辑器
 .DS_Store
 node_modules/
+
+# 本地验收的录屏和截图，不进仓库、不上传
+preview/

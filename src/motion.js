@@ -185,7 +185,7 @@ export function placeDecorations(card, seed, i, sig = "") {
   // 不能压的：有字的元素、路线图和轨迹线、柱子和数字、身份卡的数据块、现成的邮票邮戳、信封边条、互动区。照片可以压（像贴在照片上）
   const of = (n) => rel(n.getBoundingClientRect());
   const keep = [...card.querySelectorAll(".cin *")]
-    .filter((n) => !n.classList.contains("deco") && !/^(IMG)$/.test(n.tagName) && (n instanceof SVGElement || n.matches(".bar, .fill, .num, .im-mask, .st") || [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())))
+    .filter((n) => !n.classList.contains("deco") && !/^(IMG)$/.test(n.tagName) && (n instanceof SVGElement || n.matches(".bar, .fill, .num, .im-mask, .st, .ps-ev, .ft-row") || [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())))
     .map(of)
     .filter((b) => b.w > 0 && b.h > 0);
   keep.push(...[...card.querySelectorAll(".airmail, .ft-ritual")].map(of));

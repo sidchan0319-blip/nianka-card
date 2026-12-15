@@ -510,14 +510,9 @@ export function mountHighlights() {
   async function submit() {
     const n = a.highlights.filter((x) => x.include !== false).length;
     if (!n) return;
-    setState({ busy: true });
-    try {
-      const plan = await runDesign();
-      setState({ busy: false });
-      if (plan) go("viewer");
-    } finally {
-      setState({ busy: false });
-    }
+    // 设计之前先在本机出几道题：答案会改变人格卡和来年推荐，不多发一个请求
+    setState({ questions: buildQuestions(a), answers: {} });
+    go("questions");
   }
   renderList();
   // 忙碌状态变化时刷新按钮：跳到这一页时分析可能刚结束，不能让按钮一直灰着
@@ -604,11 +599,11 @@ export function mountQuestions() {
     for (const hl of a.highlights || []) if (w.ids.includes(hl.id)) hl.include = false;
     const prev = state.answers;
     const next = {};
-    for (const q2 of buildQuestions(a)) {
+    state.questions = buildQuestions(a);
+    for (const q2 of state.questions) {
       const v = prev[q2.id];
       if (v === "none" || q2.options.some((o) => o.tag === v)) next[q2.id] = v;
     }
-    state.questions = buildQuestions(a);
     state.answers = next;
     render();
     update();

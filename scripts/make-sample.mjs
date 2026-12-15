@@ -105,6 +105,7 @@ const pages = {
         <div class="tile" style="background:#fff"><b>4.5</b><span>小时 · 最长一天（6 月 12 日）</span></div>
       </div>
       <div class="tile" style="margin-top:12px;background:#fff;font-family:'Songti SC',serif"><b style="font-size:18px">《我在北京送快递》</b><span>年度之书 · 读了 3 遍</span></div>
+      <div class="tile" style="margin-top:12px;background:#fff;font-family:'Songti SC',serif"><b style="font-size:18px">《希区柯克与特吕弗对话录》</b><span>弗朗索瓦·特吕弗 · 翻得最多的一本，读了 2 遍</span></div>
       <div class="foot">阅读时长按 App 内阅读记录统计，不含纸书</div>
     </div>` },
   "s-film": { bg: "#101418", fg: "#EEE9DF", hot: "#D9A441", html: `
@@ -120,6 +121,7 @@ const pages = {
       <div class="row"><span class="rank">02</span><div class="meta"><b>《后窗》</b><span>希区柯克 · 1954</span></div><span class="cnt">2 遍</span></div>
       <div class="row"><span class="rank">03</span><div class="meta"><b>《迷魂记》</b><span>希区柯克 · 1958</span></div><span class="cnt">2 遍</span></div>
       <div class="row"><span class="rank">04</span><div class="meta"><b>《惊魂记》</b><span>希区柯克 · 1960</span></div><span class="cnt">2 遍</span></div>
+      <div class="row"><span class="rank">05</span><div class="meta"><b>《四百击》</b><span>弗朗索瓦·特吕弗 · 1959</span></div><span class="cnt">1 遍</span></div>
       <div class="foot">统计范围：1 月 1 日至 12 月 15 日，不含短剧集</div>
     </div>` },
 };

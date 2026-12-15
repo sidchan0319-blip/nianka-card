@@ -44,18 +44,15 @@ export function seenWorks(a = {}, kind) {
     const mine = kindOfIt === kind || PLATFORM_RE[kind].test(scope);
     const rows = Array.isArray(it.items) ? it.items : [];
     const facts = Array.isArray(it.facts) ? it.facts : [];
-    if (!mine) continue;
-    for (const s of it.topSongs || []) add(s?.title, s?.artist, it);
-    for (const r of rows) {
-      const label = strip(r?.label), sub = strip(r?.sub);
-      add(label, sub, it); // 榜单行：音乐是「歌名 · 歌手」，影视是「片名 · 导演」，游戏的 sub 多半是时长（会被过滤）
-    }
-    for (const f of facts) {
-      for (const q of quoted([f?.label, f?.value, f?.raw].filter(Boolean).join(" "))) add(q, "", it);
-      const v = String(f?.value ?? "").trim();
-      if (kind === "game" && /游戏|最常玩|玩得最多|游玩/.test(String(f?.label ?? "")) && !/^[\d.,]+\s*(小时|分钟)/.test(v)) add(v, "", it);
-    }
-    for (const q of quoted(`${it.summary || ""} ${it.subject || ""}`)) add(q, "", it);
+    if (mine) for (const s of it.topSongs || []) add(s?.title, s?.artist, it);
+    // 别的类别的记录里原样出现了这部作品的名字（带书名号，或者就是榜单行），也算今年见过它：同一首歌又出现在观影报告的主题曲里
+    for (const r of rows) add(r?.label, r?.sub, it); // 音乐是「歌名 · 歌手」，影视是「片名 · 导演」，游戏的 sub 多半是时长（会被过滤）
+    for (const q of quoted([it.summary, it.subject, ...facts.map((f) => [f?.label, f?.value, f?.raw].filter(Boolean).join(" "))].filter(Boolean).join(" "))) add(q, "", it);
+    if (mine)
+      for (const f of facts) {
+        const v = String(f?.value ?? "").trim();
+        if (kind === "game" && /游戏|最常玩|玩得最多|游玩/.test(String(f?.label ?? "")) && !/^[\d.,]+\s*(小时|分钟)/.test(v)) add(v, "", it);
+      }
     for (const key of ["films", "movies", "games", "books", "shows"]) for (const x of it[key] || []) if (x && typeof x === "object") add(x.title || x.name, x.creator || x.director || x.artist, it);
   }
   const out = [];
@@ -217,6 +214,8 @@ function rankWorksTastes(kind, fit, a, seed) {
 }
 
 // 人格卡：一句好玩的称号、一句短评、点得开的依据。没有回答、也从记录里归纳不出偏好时，不出这张卡
+// 六个字以上的称号从中间断开（「失真吉他 / 爱好者」），版式上两行比把一个词拆开好看
+const splitTitle = (t) => (typeof t === "string" && t.length >= 6 ? `${t.slice(0, Math.ceil(t.length / 2))}\n${t.slice(Math.ceil(t.length / 2))}` : t);
 const PERSONA = { voice: "耳机常驻民", again: "复读机成精", solo: "独行动物", mood: "意象收集者", rhythm: "节气型选手" };
 export function buildPersona(a = {}, questions = [], answers = {}) {
   const hls = (Array.isArray(a.highlights) ? a.highlights : []);
@@ -228,7 +227,7 @@ export function buildPersona(a = {}, questions = [], answers = {}) {
     const m = META[q.kind];
     const names = q.works.filter((w) => w.tags.includes(tag)).map((w) => `《${w.title}》`);
     return {
-      source: "answer", kind: q.kind, tag, title,
+      source: "answer", kind: q.kind, tag, title: splitTitle(title),
       blurb: `${q.stem.replace(/什么？$/, "")}「${label}」。`,
       keywords: [label, ...q.options.filter((o) => o.tag !== tag).map((o) => o.label)].slice(0, 4),
       evidence: [{ type: "answer", id: q.id, text: q.stem, answer: label }, ...q.works.filter((w) => w.tags.includes(tag)).map((w) => ({ type: "highlight", ids: w.ids, text: `《${w.title}》${w.creator ? ` · ${shortName(w.creator)}` : ""}` }))].slice(0, 5),

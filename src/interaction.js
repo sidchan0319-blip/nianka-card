@@ -306,6 +306,12 @@ export function mountInteractions({ deck, pages, jump, render, current }) {
         b.setAttribute("aria-pressed", c.liked ? "true" : "false");
         b.textContent = c.liked ? "已喜欢" : "喜欢";
       } else {
+        // 换掉的那一部记下来：整理台里再「换一张」时它也不会回来
+        const gone = g.candidates[g.current];
+        if (gone && g.candidates.length > 1) {
+          gone.rejected = true;
+          spec.rejected = [...(spec.rejected || []), gone.title];
+        }
         g.current = (g.current + 1) % g.candidates.length;
         const row = fortuneRow(spec, gi, true);
         decorate(row, state.seed, fp.i);
@@ -315,6 +321,13 @@ export function mountInteractions({ deck, pages, jump, render, current }) {
     const done = () => replay(fp.card.querySelectorAll(".ft-list .m-in"));
     stops.push(wireRitual(fp.card, spec, done));
   }
+  // 人格卡上的「依据」：这里只认点击，弹什么由结果页决定（它才知道题和亮点）
+  const pp = pages.find((p) => p.card.classList.contains("l-persona"));
+  if (pp) listen(pp.card, "click", (e) => {
+    const b = e.target.closest("[data-ps]");
+    if (!b) return;
+    pp.card.dispatchEvent(new CustomEvent("persona:evidence", { bubbles: true, detail: { index: Number(b.dataset.ps) } }));
+  });
 
   return () => {
     stops.forEach((f) => f());
