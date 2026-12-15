@@ -74,6 +74,8 @@ export function buildFortune(seed, plan, { keep, skip = [] } = {}) {
   const accents = [...new Set(cards.map((c) => c.palette?.accent).filter((x) => /^#[0-9a-f]{6}$/i.test(x || "")))];
   const no = cards.reduce((m, c) => Math.max(m, Number(/^c(\d+)$/.exec(c.id || "")?.[1]) || 0), 0) + 1;
   const answered = qs.filter((q) => ans[q.id] && ans[q.id] !== "none").length;
+  // 一类都推不出来时照实说：是本人都说不是，还是记录里没有能拿来推荐的
+  const allNone = qs.length > 0 && qs.every((q) => ans[q.id] === "none");
   return {
     id: keep?.id || `c${no}`,
     layout: "fortune",
@@ -89,7 +91,8 @@ export function buildFortune(seed, plan, { keep, skip = [] } = {}) {
     motif: ["dots", "grid", "rules"][Math.floor(seeded(seed ^ 0x77)() * 3)],
     palette: { ...PAPERS[Math.floor(seeded(seed ^ 0x2f6e)() * PAPERS.length)], accent: accents.length ? pick(seed ^ 0x33, accents) : "#D8402C" },
     source: hls.map((x) => x.id),
-    sourceLabel: answered ? `按你今年的口味和你回答的 ${answered} 道题` : likes.length ? `按你今年的 ${likes.length} 条口味` : "按你今年的记录",
+    sourceLabel: !groups.length ? "" : answered ? `按你今年的口味和你回答的 ${answered} 道题` : likes.length ? `按你今年的 ${likes.length} 条口味` : "按你今年的记录",
+    emptyNote: allNone ? "这几样你都说不是你的口味，来年的节目单先空着。" : "今年没有能拿来推荐的音乐、影视和游戏，节目单先空着。",
   };
 }
 

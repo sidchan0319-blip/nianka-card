@@ -581,7 +581,7 @@ B.fortune = (c, ctx, page, total) => {
       h(
         "div",
         { class: "ft-list", "data-n": String(Math.min(6, groups.length)) },
-        groups.length ? groups.map((_, gi) => fortuneRow(c, gi, live)).filter(Boolean) : h("p", { class: "ft-empty", text: "这次的素材里，没有认出可以推荐的类别。" }),
+        groups.length ? groups.map((_, gi) => fortuneRow(c, gi, live)).filter(Boolean) : h("p", { class: "ft-empty", text: c.emptyNote || "今年没有能拿来推荐的音乐、影视和游戏，节目单先空着。" }),
       ),
       live ? fortuneRitual(c) : null,
     ),
