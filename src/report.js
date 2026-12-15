@@ -1,15 +1,18 @@
 // 结果页：全屏翻卡（沉浸浏览）与整理台（编辑、排序、隐藏、导出）
 import { state, setState, visibleCards, yearOf } from "./store.js";
-import { go } from "./router.js";
+import { go, actions } from "./router.js";
 import { h, fmt, deepClone, prefersReducedMotion } from "./util.js";
 import { button, icon, toast, sheet, cardFrame, lightbox, maskStyle } from "./ui.js";
-import { EXPORT_PX, FIELDS, LAYOUTS, LAYOUT_LABEL, setYear } from "./cards.js";
+import { EXPORT_PX, FIELDS, LAYOUTS, LAYOUT_LABEL, LOCAL_LAYOUTS, setYear } from "./cards.js";
+import { RULE_TEXT, KEYS, gallery } from "./keycap.js";
+import { ART } from "./jmti.js";
+import { obtainedCodes } from "./profile.js";
+import { applyLocal } from "./flow.js";
 import { design, credit } from "./api.js";
 import { openExport, cardBlob, shareBlob, shareCard, fileStem, saveImage } from "./export.js";
 import { mountMotion } from "./motion.js";
 import { mountInteractions } from "./interaction.js";
 import { reroll } from "./fortune.js";
-import { openAnswerSheet } from "./flow.js";
 import { mountShell, playIntro, lowPerf } from "./shell.js";
 import { mountTurn } from "./turn.js";
 
@@ -92,7 +95,7 @@ export function mountViewer(opts = {}) {
   const touch = matchMedia("(pointer:coarse)").matches;
   const hint = h("div", { class: "swipe-hint" }, h("span", { text: touch ? "上滑翻卡，左右滑换章" : "滚动翻卡，← → 换章" }), h("i", null, icon("down", 16)));
   const leave = () => go("home", { keepScroll: true, fromLeft: true });
-  const reanswer = () => openAnswerSheet({ onDone: () => go("viewer", { index: cardIdx() }) });
+  const reanswer = (qid) => openAnswerSheet({ onDone: () => go("viewer", { index: cardIdx() }), focus: qid });
   const hud = h(
     "div",
     { class: "hud" },
@@ -102,7 +105,8 @@ export function mountViewer(opts = {}) {
       h(
         "div",
         { class: "hud-left" },
-        h("button", { class: "hud-btn", type: "button", onclick: leave, title: "回到书桌" }, icon("back", 16), h("span", { text: "书桌" })),
+        h("button", { class: "hud-btn", type: "button", onclick: leave, title: "回首页，这次的进度会留着" }, icon("home", 16), h("span", { text: "回首页" })),
+        h("button", { class: "hud-btn", type: "button", onclick: () => go("questions"), title: "回到问答，改了答案在这里重算" }, icon("back", 16), h("span", { text: "上一步" })),
         h("button", { class: "hud-btn", type: "button", onclick: () => go("grid"), title: "整理台" }, h("i", { class: "grid-glyph" }, h("i"), h("i"), h("i"), h("i")), h("span", { text: "整理台" })),
       ),
       h("div", { class: "hud-mid" }, h("span", { class: "hud-count" }, num, h("em", { text: ` / ${pad2(cards.length)}` })), h("div", { class: "hud-track" }, bar)),
@@ -169,33 +173,125 @@ export function mountViewer(opts = {}) {
       turn.step(map[e.key]);
     }
   };
-  // 人格卡上的依据：回答直接看；亮点可以点回原图
-  const onEvidence = (e) => {
-    const spec = cards.find((c) => c.layout === "persona");
-    const ev = spec?.evidence?.[e.detail.index];
-    if (!ev) return;
-    const body =
-      ev.type === "answer"
-        ? h("div", { class: "ev-body" }, h("p", { class: "sheet-text", text: ev.text }), h("p", { class: "ev-answer" }, "你的回答：", h("b", { text: `「${ev.answer}」` })), h("p", { class: "fine", text: "来年推荐里，这一类只按这个回答排。" }))
-        : h(
-            "div",
-            { class: "ev-body" },
-            ...(ev.ids || []).map((id) => state.analysis?.highlights?.find((x) => x?.id === id)).filter(Boolean).map((hl) => {
-              const sources = (hl.sourceImages || []).map((i) => state.images[i]).filter(Boolean);
-              return h("div", { class: "ev-hl" }, h("b", { text: hl.title }), hl.keyInfo ? h("p", { class: "fine", text: hl.keyInfo }) : null, sources.length ? h("div", { class: "source-grid" }, sources.map((im) => h("button", { class: "source-img", type: "button", onclick: () => lightbox(im, { caption: im.name }) }, h("img", { src: im.dataUrl, alt: im.name }), (im.mask || []).map((r) => h("i", { class: "thumb-mask", style: maskStyle(r) }))))) : null);
-            }),
-          );
-    let s;
-    s = sheet({
-      title: ev.type === "answer" ? "这个称号从哪来" : "这句话的依据",
-      subtitle: "每一句判断都能回到你的记录或你的回答。",
+  // 出处：一条亮点出自哪张图（敏感区域盖着）
+  const showSources = (ids = []) => {
+    const rows = ids.map((id) => state.analysis?.highlights?.find((x) => x?.id === id)).filter(Boolean);
+    const imgs = [...new Set(rows.flatMap((hl) => hl.sourceImages || []).map(Number))].map((i) => state.images[i]).filter(Boolean);
+    const thumb = (im) => h("button", { class: "source-img", type: "button", onclick: () => lightbox(im, { caption: im.name }) }, h("img", { src: im.dataUrl, alt: im.name }), (im.mask || []).map((r) => h("i", { class: "thumb-mask", style: maskStyle(r) })));
+    const facts = rows.flatMap((hl) => [h("dt", { text: hl.title }), h("dd", { text: `${hl.rawData || "（没有记录）"}${hl.keyInfo ? ` · ${hl.keyInfo}` : ""}` })]);
+    let sh;
+    sh = sheet({
+      title: "这条记录从哪来",
+      subtitle: "每一项数据都应该能回到原图。",
       className: "sheet-source",
-      body,
-      actions: [button("知道了", { onClick: () => s.close() }), button("改一改回答", { variant: "primary", onClick: () => { s.close(); reanswer(); } })],
+      body: h("div", { class: "source-body" }, h("div", { class: "source-grid" }, ...imgs.map(thumb)), h("dl", { class: "source-facts" }, ...facts)),
+      actions: [button("知道了", { variant: "primary", onClick: () => sh.close() })],
     });
   };
+  // 人格图鉴：16 款按原顺序分四档，本人拿到过的标出来；点一款看它的故事
+  const gallerySheet = (current) => {
+    const mine = obtainedCodes(current);
+    const body = h("div", { class: "gal" });
+    for (const tier of gallery(mine)) {
+      if (!tier.items.length) continue;
+      body.append(
+        h("h4", { class: `gal-tier t-${tier.tier}` }, tier.name),
+        h(
+          "ul", { class: "gal-grid" },
+          ...tier.items.map((it) => {
+            const open = () => {
+              const story = li.querySelector(".gal-story");
+              const was = !story.hidden;
+              body.querySelectorAll(".gal-story").forEach((x) => (x.hidden = true));
+              story.hidden = was;
+            };
+            const li = h(
+              "li", { class: `gal-item${it.mine ? " mine" : ""}`, "data-code": it.code },
+              h("button", { type: "button", class: "gal-card", "data-dent": "", onclick: open, "aria-expanded": "false" },
+                h("span", { class: "gal-art" }, ...it.keys.map((k) => h("img", { src: `assets/jmti/${ART[k]}.webp`, alt: "", loading: "lazy", decoding: "async", draggable: "false" }))),
+                h("span", { class: "gal-key", text: it.keyName }),
+                h("b", { text: it.name }),
+                h("span", { class: "gal-blurb", text: it.blurb }),
+                it.mine ? h("i", { class: "gal-mine", text: "已获得" }) : null),
+              h("div", { class: "gal-story", hidden: "" }, h("p", { text: it.story }), it.trait ? h("p", { class: "fine", text: `性格一句话：${it.trait}` }) : null),
+            );
+            return li;
+          }),
+        ),
+      );
+    }
+    body.append(h("p", { class: "fine", text: "共 16 款：8 款基础、4 款组合键、2 款稀有、2 款隐藏。只有做出结果才算获得，光看不算。人格故事是提前写好的，只有你的回答和记录会影响结果。仅供娱乐。" }));
+    let gs;
+    gs = sheet({ title: "JMTI 人格图鉴", subtitle: `已获得 ${mine.size} / 16`, className: "sheet-gallery", body, actions: [button("知道了", { onClick: () => gs.close() })] });
+  };
+  // 为什么是这颗键：趣味短评和事实分开写；依据能回看出处、回看这题；最下面是计分
+  const onWhy = () => {
+    const spec = cards.find((c) => c.layout === "persona");
+    const p = spec?.persona;
+    if (!p) return;
+    const idx = cards.indexOf(spec);
+    const SRC = { answer: "你的回答", next: "跨年补问", record: "记录里的行为", taste: "口味归纳" };
+    const rows = (p.tally || []).slice().sort((x, y) => Number(y.in) - Number(x.in) || y.n - x.n);
+    const body = h(
+      "div", { class: "why" },
+      h("div", { class: "why-head" }, h("span", { class: "why-key", text: p.keyName }), h("b", { class: "why-name", text: p.title }), h("p", { class: "why-blurb", text: p.blurb }),
+        h("p", { class: "fine", text: `${p.tierName}${p.tentative ? " · 依据还少，暂定" : ""}。上面这句是图鉴里的话，算趣味短评${p.trait ? `；图鉴对这款的性格描述是「${p.trait}」` : ""}。` })),
+      h("div", { class: "why-sec" }, h("b", { text: "依据" }),
+        ...(p.evidence || []).map((ev) =>
+          h(
+            "div", { class: "why-ev" },
+            ev.type === "answer" ? h("span", { text: ev.text }) : h("span", null, h("b", { text: ev.text }), ev.why ? h("em", { text: ev.why.replace(/^「.*?」：/, "") }) : null),
+            ev.type === "answer" ? h("button", { class: "link-btn", type: "button", onclick: () => { ws.close(); reanswer(); } }, "回看这题") : (ev.ids || []).length ? h("button", { class: "link-btn", type: "button", onclick: () => showSources(ev.ids) }, "回看出处") : null,
+          )),
+        !(p.evidence || []).length ? h("p", { class: "fine", text: "这次只有图鉴里的短评，没有能单独列出的依据。" }) : null),
+      h("div", { class: "why-sec" }, h("b", { text: "怎么算的" }), h("p", { class: "fine", text: RULE_TEXT }),
+        h("ul", { class: "why-votes" }, ...rows.map((r) => h("li", { class: r.in ? "in" : "" }, h("i", { class: "why-dot" }), h("b", { text: r.key }), h("span", { text: KEYS[r.key] || "" }), h("em", { text: `${r.n} 票 · ${r.src.map((x) => SRC[x]).join("、")}` }))),
+          h("li", { class: "sum" }, h("span", { text: `取前三格：${p.top.join("、")}` })))),
+    );
+    let ws;
+    ws = sheet({ title: "为什么是这颗键？", className: "sheet-why", body, actions: [button("查看图鉴", { onClick: () => gallerySheet(p.code) }), button("重播揭晓", { onClick: () => { ws.close(); turn.replay(idx); } }), button("改答", { variant: "primary", onClick: () => { ws.close(); reanswer(); } })] });
+  };
+  // 保存人格卡：1080×1440，依据自选（默认不带）。卡上只有年份、角色、称号、短评和键名
+  const savePersona = () => {
+    const spec = cards.find((c) => c.layout === "persona");
+    if (!spec) return;
+    const at = cards.indexOf(spec);
+    const withEv = h("input", { type: "checkbox", checked: Boolean(state.psEvidence), onchange: (e) => (state.psEvidence = e.target.checked) });
+    let ss;
+    ss = sheet({
+      title: "保存人格卡",
+      subtitle: "1080×1440 的 PNG。卡上是年份、角色、称号、短评和键名；不带原图、作息和轨迹。",
+      body: h("label", { class: "toggle" }, withEv, h("i"), h("span", { text: "带上两条依据（只有文字）" })),
+      actions: [button("先不存", { onClick: () => ss.close() }), button("保存", { variant: "primary", icon: "download", onClick: () => { ss.close(); shareCard(spec, { page: at + 1, total: cards.length, filename: `${yearOf()}年度人格.png`, evidence: Boolean(state.psEvidence) }).catch((e) => (console.error(e), toast("人格卡没有生成成功，再试一次", { type: "error", ms: 6000 }))); } })],
+    });
+  };
+  // 关联卡：同月的两条记录有没有关系，要本人说了算
+  const onLink = (e) => {
+    const spec = cards.find((c) => c.layout === "link");
+    if (!spec) return;
+    const d = e.detail || {};
+    if (d.id && !d.yes && !d.no && !d.edit) return showSources([d.id]);
+    if (d.no) {
+      state.linkNotes = { ...state.linkNotes, [spec.linkId]: { yes: false, note: "" } };
+      applyLocal();
+      return go("viewer", { index: cardIdx() });
+    }
+    if (d.yes || d.edit) {
+      const input = h("input", { class: "in", maxlength: "60", placeholder: "比如：那阵子在赶一个项目，跑步就少了", value: state.linkNotes?.[spec.linkId]?.note || "" });
+      let ls;
+      ls = sheet({
+        title: "这两件事有关系吗？",
+        subtitle: "写一句你自己的说法，会以「本人补充」出现在这张卡上。不写也行。",
+        body: h("label", { class: "field" }, h("span", { class: "field-label", text: "你的说法" }), input),
+        actions: [button("取消", { onClick: () => ls.close() }), button("只是碰巧", { onClick: () => { state.linkNotes = { ...state.linkNotes, [spec.linkId]: { yes: false, note: "" } }; ls.close(); applyLocal(); go("viewer", { index: cardIdx() }); } }), button("有关系，记下", { variant: "primary", onClick: () => { state.linkNotes = { ...state.linkNotes, [spec.linkId]: { yes: true, note: input.value.trim() } }; ls.close(); applyLocal(); go("viewer", { index: cardIdx() }); } })],
+      });
+      setTimeout(() => input.focus(), 480);
+    }
+  };
+  deck.addEventListener("persona:why", onWhy);
+  deck.addEventListener("persona:save", savePersona);
+  deck.addEventListener("link:action", onLink);
   const onResize = () => layout();
-  deck.addEventListener("persona:evidence", onEvidence);
   window.addEventListener("resize", onResize);
   window.addEventListener("keydown", onKey);
   document.getElementById("topbar").replaceChildren();
@@ -235,9 +331,11 @@ export function mountViewer(opts = {}) {
       toast([f.ritual, ...(f.interactions || [])].map((k) => word[k]).filter(Boolean).join(" · "), { ms: 4800 });
     }, play ? 3200 : 1500);
   };
+  actions.savePersona = savePersona; // 收尾页和整理台上的人格卡按钮也用这个带选项的面板
   return {
     el,
     cleanup: () => {
+      delete actions.savePersona;
       gone = true;
       clearTimeout(hintT);
       tap = null;
@@ -271,7 +369,7 @@ function endPage(total) {
         "div",
         { class: "end-actions" },
         persona
-          ? button("分享年度人格卡 1080×1440", { variant: "primary", size: "lg", icon: "share", onClick: () => shareCard(persona, { page: at + 1, total: cards.length, filename: `${yearOf()}年度人格.png` }).catch((e) => (console.error(e), toast("人格卡没有生成成功，再试一次", { type: "error", ms: 6000 }))) })
+          ? button("分享年度人格卡 1080×1440", { variant: "primary", size: "lg", icon: "share", onClick: () => actions.savePersona?.() })
           : null,
         state.questions?.length ? button("改一改我的回答", { variant: "ghost", size: "lg", icon: "edit", onClick: () => openAnswerSheet({ onDone: () => go("viewer", { index: cards.length }) }) }) : null,
         button("全部保存", { variant: persona ? "ghost" : "primary", size: "lg", icon: "download", onClick: () => openExport({ cards }) }),
@@ -331,7 +429,7 @@ export function mountGrid() {
         button("分享卡", { icon: "share", onClick: async () => {
           const c = cards.find((x) => x.layout === "persona" && !x.hidden) || cards.find((x) => x.layout === "identity" && !x.hidden) || visibleCards().filter((x) => x.layout !== "fortune").slice(-1)[0];
           if (!c) return toast("没有可以分享的贺卡");
-          if (c.layout === "persona") return shareCard(c, { page: visibleCards().indexOf(c) + 1, total: visibleCards().length, filename: `${yearOf()}年度人格.png` });
+          if (c.layout === "persona") return actions.savePersona?.();
           const blob = await cardBlob(c, { page: visibleCards().indexOf(c) + 1, total: visibleCards().length });
           await shareBlob(blob, `${yearOf()}年度身份卡.png`, { title: `我的 ${yearOf()} 年度身份` });
         } }),
@@ -539,7 +637,7 @@ export function openEditor(card, onSaved) {
       return h("label", { class: "swatch" }, c, h("span", { text: { paper: "底色", ink: "文字", accent: "强调色" }[k] }));
     }),
     h("label", { class: "swatch" }, h("select", { class: "in", onchange: (e) => ((draft.layout = e.target.value), drawFields(), changed()) }, // 签卡的内容不来自字段，别的卡不往它那边换；它自己也不往别的版式换
-LAYOUTS.filter((l) => l !== "fortune" || draft.layout === "fortune").map((l) => h("option", { value: l, selected: l === draft.layout ? "" : null, text: LAYOUT_LABEL[l] || l }))), h("span", { text: "版式" })),
+LAYOUTS.filter((l) => (LOCAL_LAYOUTS.includes(l) ? l === draft.layout : !LOCAL_LAYOUTS.includes(l))).map((l) => h("option", { value: l, selected: l === draft.layout ? "" : null, text: LAYOUT_LABEL[l] || l }))), h("span", { text: "版式" })),
   );
   function drawFields() {
     fields.replaceChildren(palette, ...(FIELDS[draft.layout] || []).map((k) => L[k]?.()).filter(Boolean));

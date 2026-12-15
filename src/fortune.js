@@ -4,13 +4,10 @@
 import { state } from "./store.js";
 import { h } from "./util.js";
 import { seeded, pick, shuffle, rollSeed } from "./motion.js";
-import { tastes } from "./profile.js";
-import { keyOf, norm } from "../shared/catalog.js";
-import { recommend, activeHl } from "./qa.js";
+import { norm } from "../shared/catalog.js";
+import { picks } from "./qa.js";
 
 // 名录、排除规则和归一化都在 shared/catalog.js
-// 签卡上每行的小标签：这一类往哪边走
-const SUFFIX = { music: "下一张", film: "下一部", game: "下一款", read: "下一本", sport: "再远一点", travel: "下一站", health: "多懂一点", spend: "换个角度" };
 export const ritualOf = (seed) => RITUALS[Math.floor(seeded(seed ^ 0x51ed)() * 3)];
 // 这一次的互动项（甩动翻页之外再开 1 到 3 项）
 const extrasOf = (seed) => {
@@ -28,9 +25,10 @@ export function freshSeed() {
   return seed;
 }
 
-// 来年推荐：歌、电影、游戏各一组；这三类都拿不出有依据的推荐时，才轮到别的类别
-const ORDER = ["music", "film", "game"], REST = ["read", "sport", "travel", "health", "spend"];
-
+// 来年固定三项：一首单曲、一部电影、一款游戏。专辑不顶歌，剧集不顶电影；拿不到有依据的推荐就给探索推荐，并照实标出来
+const THREE = ["music", "film", "game"];
+const SLOT = { music: "一首歌", film: "一部电影", game: "一款游戏" };
+export const SLOT_NAME = SLOT;
 const RITUALS = ["draw", "scratch", "shake"];
 const PAPERS = [
   { paper: "#F3EEE4", ink: "#1B1A18" },
@@ -39,11 +37,16 @@ const PAPERS = [
   { paper: "#E9E2D3", ink: "#201D1A" },
 ];
 
-// 生成末位那张签卡。plan 里是设计结果（不含签卡）；keep 用来在「换一张」时保住仪式和互动项；skip 是这一轮已经换掉、不想再见的作品
+// 某一类的候选：本人换掉过、已经体验过的都不再来
+export function poolOf(a, kind, seed, exclude = []) {
+  const qs = Array.isArray(state.questions) ? state.questions : [];
+  return picks(a, qs, state.answers || {}, { seed, kind, limit: 8, exclude });
+}
+// 生成末位那张签卡。plan 里是设计结果（不含签卡）；keep 是上一张签卡（改答重算、整理台换一张时保住仪式、喜欢过的和已经体验过的）
 export function buildFortune(seed, plan, { keep, skip = [] } = {}) {
   const a = state.analysis || {};
   const year = Number(state.year) || 2026;
-  const hls = (Array.isArray(a.highlights) ? a.highlights : []).filter((x) => activeHl(x) && x.id);
+  const hls = (Array.isArray(a.highlights) ? a.highlights : []).filter((x) => x.id);
   const cards = (plan?.cards || []).filter((c) => c.layout !== "fortune" && c.layout !== "persona");
   const r = seeded((seed ^ 0x9e3779b9) >>> 0);
   const ritual = keep?.ritual || ritualOf(seed);
@@ -52,51 +55,52 @@ export function buildFortune(seed, plan, { keep, skip = [] } = {}) {
   let interactions = keep?.interactions || ["fling", ...shuffle(["parallax", "magnet", "dent", "stamp"], r).slice(0, 1 + Math.floor(r() * 3))];
   if (ritual === "scratch" && !interactions.includes("erase")) interactions = [...interactions, "erase"];
 
-  const likes = tastes(a);
-  const qs = Array.isArray(state.questions) ? state.questions : [], ans = state.answers || {};
-  const rejected = new Set([...skip, ...(keep?.rejected || []), ...(keep?.dismissed || [])].map(norm));
-  const used = new Set(rejected), groups = [];
-  const kindOf = (x) => String(x.category || "其他").slice(0, 12);
-  const nameOf = new Map(hls.map((x) => [keyOf(kindOf(x)), kindOf(x)]));
-  const keys = [...ORDER, ...REST].filter((k) => nameOf.has(k));
-  // 候选和理由都来自 qa.js：作品自己的标签 + 本人的回答。拿不出有依据的推荐，这一类就明确留空，不拿一条不相干的记录凑数
-  const take = (list) => {
-    for (const key of list) {
-      const pool = recommend(a, qs, ans, { seed, kind: key, likes }).filter((e) => !used.has(norm(e.title))).slice(0, 3);
-      if (!pool.length) continue;
-      pool.forEach((e) => used.add(norm(e.title)));
-      groups.push({ kind: `${nameOf.get(key)} · ${SUFFIX[key]}`, key, candidates: pool.map(({ hits, tag, ...e }) => e), current: 0 });
-    }
-  };
-  take(keys.filter((k) => ORDER.includes(k)));
-  if (!groups.length) take(keys.filter((k) => REST.includes(k)));
+  const rejected = [...new Set([...skip, ...(keep?.rejected || [])].map(norm))];
+  const experienced = [...new Set((keep?.experienced || []).map(norm))];
+  const liked = new Set((keep?.groups || []).flatMap((g) => (g.candidates || []).filter((c) => c.liked).map((c) => norm(c.title))));
+  const groups = THREE.map((key) => {
+    const pool = poolOf(a, key, seed, [...rejected, ...experienced]);
+    const old = keep?.groups?.find((g) => g.key === key);
+    const candidates = pool.map((p) => ({ ...p, liked: liked.has(norm(p.title)) }));
+    // 这一类重算之后，本人正看着的那一部还在，就还停在它上面
+    const stay = old?.candidates?.[old.current] ? candidates.findIndex((c) => norm(c.title) === norm(old.candidates[old.current].title)) : -1;
+    return { kind: SLOT[key], key, candidates, current: stay >= 0 ? stay : 0 };
+  });
+  const anyExplore = groups.some((g) => g.candidates[g.current]?.explore);
+  const grounded = groups.filter((g) => g.candidates.length && !g.candidates[g.current].explore).length;
 
   const accents = [...new Set(cards.map((c) => c.palette?.accent).filter((x) => /^#[0-9a-f]{6}$/i.test(x || "")))];
   const no = cards.reduce((m, c) => Math.max(m, Number(/^c(\d+)$/.exec(c.id || "")?.[1]) || 0), 0) + 1;
-  const answered = qs.filter((q) => ans[q.id] && ans[q.id] !== "none").length;
-  // 一类都推不出来时照实说：是本人都说不是，还是记录里没有能拿来推荐的
-  const allNone = qs.length > 0 && qs.every((q) => ans[q.id] === "none");
   return {
     id: keep?.id || `c${no}`,
     layout: "fortune",
     chapter: "寄给来年",
     eyebrow: `寄给 ${year + 1}`,
-    title: "明年的节目单，先放这几样。",
+    title: "明年，先放这三样。",
     seed,
     ritual,
     signature,
     interactions,
     groups,
     rejected: [...rejected],
+    experienced: [...experienced],
     motif: ["dots", "grid", "rules"][Math.floor(seeded(seed ^ 0x77)() * 3)],
     palette: { ...PAPERS[Math.floor(seeded(seed ^ 0x2f6e)() * PAPERS.length)], accent: accents.length ? pick(seed ^ 0x33, accents) : "#D8402C" },
     source: hls.map((x) => x.id),
-    sourceLabel: !groups.length ? "" : answered ? `按你今年的口味和你回答的 ${answered} 道题` : likes.length ? `按你今年的 ${likes.length} 条口味` : "按你今年的记录",
-    emptyNote: allNone ? "这几样你都说不是你的口味，来年的节目单先空着。" : "今年没有能拿来推荐的音乐、影视和游戏，节目单先空着。",
+    sourceLabel: !grounded ? "今年的记录对不上，这三样是探索推荐" : anyExplore ? "按你今年的口味；标「探索推荐」的那一项对不上记录" : "按你今年的口味和你的回答",
   };
 }
+// 某一项翻到头了：再排一批没出现过的
+export function moreOf(spec, gi) {
+  const g = spec.groups?.[gi];
+  if (!g) return [];
+  const shown = [...(g.candidates || []).map((c) => norm(c.title)), ...(spec.rejected || []), ...(spec.experienced || [])];
+  const more = poolOf(state.analysis || {}, g.key, (spec.seed ^ g.candidates.length * 7919) >>> 0, shown);
+  g.candidates.push(...more);
+  return more;
+}
 
-// 整理台里对签卡点「换一张」：不调模型，按同一份口味重新挑一轮，仪式和互动项不变，换掉过的不再出现
+// 整理台里对签卡点「换一张」：不调模型，按同一份口味重新挑一轮，仪式和互动项不变，换掉过、体验过的不再出现
 export function reroll(card) {
   const fresh = buildFortune(rollSeed(), state.plan, { keep: card });
   const keep = { id: card.id, hidden: !!card.hidden, revealed: card.revealed, palette: card.palette, eyebrow: card.eyebrow, title: card.title };

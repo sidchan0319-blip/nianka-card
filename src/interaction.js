@@ -1,10 +1,12 @@
 // 翻卡里的互动。只用 Pointer Events 一套事件（鼠标、手指、触控笔通用），动效都在 rAF 里统一处理。
 // 只有全屏翻卡会挂，离开时全部解绑；导出和系统「减弱动态效果」下不挂。
 import { state } from "./store.js";
+import { toast } from "./ui.js";
 import { clamp, h } from "./util.js";
 import { seeded, decorate, replay } from "./motion.js";
 import { wireRitual } from "./fortune.js";
 import { postmarkSvg, fortuneRow, CARD_W } from "./cards.js";
+import { moreOf } from "./fortune.js";
 
 const finePointer = () => typeof matchMedia === "function" && matchMedia("(hover:hover) and (pointer:fine)").matches;
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -233,13 +235,16 @@ export function mountInteractions({ deck, pages, current, moving }) {
         b.setAttribute("aria-pressed", c.liked ? "true" : "false");
         b.textContent = c.liked ? "已喜欢" : "喜欢";
       } else {
-        // 换掉的那一部记下来：整理台里再「换一张」时它也不会回来
+        // 换一个：换掉的那一部记下来，整理台里再「换一张」时它也不会回来
         const gone = g.candidates[g.current];
-        if (gone && g.candidates.length > 1) {
+        if (b.dataset.ft === "swap" && gone && g.candidates.length > 1) {
           gone.rejected = true;
           spec.rejected = [...(spec.rejected || []), gone.title];
         }
-        g.current = (g.current + 1) % g.candidates.length;
+        // 已体验：记下来，以后不再出现。两项都只是换到下一部，另外两项不动
+        if (b.dataset.ft === "done" && gone) spec.experienced = [...(spec.experienced || []), gone.title];
+        if (g.current + 1 >= g.candidates.length && !moreOf(spec, gi).length) return toast("这一类的候选都出现过了");
+        g.current = Math.min(g.candidates.length - 1, g.current + 1);
         const row = fortuneRow(spec, gi, true);
         decorate(row, state.seed, fp.i);
         b.closest(".ft-row")?.replaceWith(row);
@@ -248,13 +253,20 @@ export function mountInteractions({ deck, pages, current, moving }) {
     const done = () => replay(fp.card.querySelectorAll(".ft-list .m-in"));
     stops.push(wireRitual(fp.card, spec, done));
   }
-  // 人格卡上的「依据」：这里只认点击，弹什么由结果页决定（它才知道题和亮点）
+  // 人格卡上的「为什么是这颗键」「保存这张」、关联卡上的出处和本人的回答：这里只认点击，弹什么由结果页决定（它才知道题和亮点）
   const pp = pages.find((p) => p.card.classList.contains("l-persona"));
-  if (pp) listen(pp.card, "click", (e) => {
-    const b = e.target.closest("[data-ps]");
-    if (!b) return;
-    pp.card.dispatchEvent(new CustomEvent("persona:evidence", { bubbles: true, detail: { index: Number(b.dataset.ps) } }));
-  });
+  if (pp)
+    listen(pp.card, "click", (e) => {
+      if (e.target.closest("[data-ps]")) pp.card.dispatchEvent(new CustomEvent("persona:why", { bubbles: true }));
+      if (e.target.closest("[data-ps-save]")) pp.card.dispatchEvent(new CustomEvent("persona:save", { bubbles: true }));
+    });
+  const lp = pages.find((p) => p.card.classList.contains("l-link"));
+  if (lp)
+    listen(lp.card, "click", (e) => {
+      const t = e.target.closest("[data-lk], [data-lk-yes], [data-lk-no], [data-lk-edit]");
+      if (!t) return;
+      lp.card.dispatchEvent(new CustomEvent("link:action", { bubbles: true, detail: { id: t.dataset.lk, yes: t.hasAttribute("data-lk-yes"), no: t.hasAttribute("data-lk-no"), edit: t.hasAttribute("data-lk-edit") } }));
+    });
 
   const stop = () => {
     stops.forEach((f) => f());

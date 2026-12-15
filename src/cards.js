@@ -1,13 +1,16 @@
 // 贺卡渲染引擎：一套可组合的版式族，配色与版式参数由 AI 设计方案给出，这里负责把结构化数据变成真实的排版。
 import { h, fmt, normalizePalette, rgbCss } from "./util.js";
+import { ART, PLACE, keyName } from "./jmti.js";
 
 export const CARD_W = 480;
 export const CARD_H = { "3:4": 640, "9:16": 853.3333 };
 export const EXPORT_PX = { "3:4": { w: 1440, h: 1920 }, "9:16": { w: 1080, h: 1920 } };
-export const LAYOUTS = ["cover", "stat", "ranking", "timeline", "route", "photo", "collage", "editorial", "quote", "split", "tiles", "identity", "persona", "fortune"];
+export const LAYOUTS = ["cover", "stat", "ranking", "timeline", "route", "photo", "collage", "editorial", "quote", "split", "tiles", "identity", "overview", "link", "persona", "fortune"];
+// 本机拼的几张：内容不由模型写，整理台里不往别的版式换，别的版式也不往它们换
+export const LOCAL_LAYOUTS = ["overview", "link", "persona", "fortune"];
 const FALLBACK = { paper: [243, 238, 228], ink: [27, 26, 24], accent: [216, 64, 44] };
 // 版式的中文名，编辑面板里给普通人看
-export const LAYOUT_LABEL = { cover: "封面 · 寄给自己的信", stat: "超大数字", ranking: "榜单", timeline: "月度柱状", route: "路线图", photo: "整幅照片", collage: "照片拼贴", editorial: "杂志页", quote: "纯文字", split: "两次重合", tiles: "年度图鉴", identity: "年度身份卡", persona: "年度人格", fortune: "寄给来年 · 最后一签" };
+export const LAYOUT_LABEL = { cover: "封面 · 寄给自己的信", stat: "超大数字", ranking: "榜单", timeline: "月度柱状", route: "路线图", photo: "整幅照片", collage: "照片拼贴", editorial: "杂志页", quote: "纯文字", split: "两次重合", tiles: "年度图鉴", identity: "年度身份卡", overview: "年度概览", link: "一条关联", persona: "年度人格 · 键帽", fortune: "寄给来年 · 最后一签" };
 
 // 每种版式可编辑的字段（整理台 -> 编辑面板用）
 export const FIELDS = {
@@ -23,7 +26,9 @@ export const FIELDS = {
   split: ["eyebrow", "blocks", "body", "sourceLabel"],
   tiles: ["eyebrow", "title", "tiles"],
   identity: ["eyebrow", "lines", "stats", "keywords", "body"],
-  persona: ["eyebrow", "title", "blurb", "keywords"],
+  overview: ["eyebrow", "title"],
+  link: ["eyebrow", "title"],
+  persona: ["eyebrow", "title", "blurb"],
   // 签卡上的推荐由这次认出来的类别决定，整理台里只能改小标签和标题
   fortune: ["eyebrow", "title"],
 };
@@ -70,6 +75,8 @@ export function normalizeCard(c = {}) {
   if (Array.isArray(out.tiles)) out.tiles = out.tiles.filter((t) => t && t.v).slice(0, 4);
   if (Array.isArray(out.stats)) out.stats = out.stats.filter((t) => t && t.v).slice(0, 4);
   if (Array.isArray(out.keywords)) out.keywords = out.keywords.filter(Boolean).slice(0, 5);
+  if (Array.isArray(out.rows)) out.rows = out.rows.filter((r) => r && r.k).slice(0, 9);
+  if (Array.isArray(out.sides)) out.sides = out.sides.filter((x) => x && x.id).slice(0, 2);
   if (Array.isArray(out.evidence)) out.evidence = out.evidence.filter((e) => e && (e.text || e.answer)).slice(0, 5);
   if (typeof out.blurb === "string") out.blurb = out.blurb.replace(/\s+/g, " ").trim().slice(0, 120);
   if (out.layout === "fortune")
@@ -495,24 +502,94 @@ B.identity = (c, ctx, page, total) => {
   );
 };
 
-// ---------- 年度人格 ----------
-// 称号、短评、依据都由 qa.js 算好放在 spec 里，这里只负责画。分享图（ctx.share）里依据只留文字，不做按钮
+// ---------- 年度概览 ----------
+// 每一类有几条、头一条说了什么；本人补充的单独标出来
+B.overview = (c, ctx, page, total) =>
+  h(
+    "div",
+    { class: "cin" },
+    eyebrow(c, 0),
+    h("h2", { ...rv(1, { class: "theme" }), "data-maxl": "2" }, c.title || ""),
+    h("ul", { class: "ov-list" }, ...(c.rows || []).map((r, i) => h("li", rv(2 + i, { class: `ov-row${r.mine ? " mine" : ""}` }), h("span", { class: "k", text: r.k }), r.v ? h("span", { class: "v", text: r.v }) : null, h("span", { class: "n", text: r.note || "" })))),
+    foot(c, ctx, page, total),
+  );
+
+// ---------- 最有意思的一条跨 App 关联 ----------
+// 两侧各带平台、标题和原始数据，点得开出处；中间是对得上的那一样。同月的联系要问本人一句，回答记在 spec.note
+B.link = (c, ctx, page, total) => {
+  const live = Boolean(ctx.animate) && !ctx.share;
+  const [A, B] = c.sides || [];
+  const side = (sd, cls, i) =>
+    sd
+      ? h(
+          live ? "button" : "div",
+          { type: "button", class: `rv lk-side ${cls}`, "data-lk": sd.id, "data-dent": live ? "" : undefined, style: { "--i": String(i) }, "aria-label": live ? `看出处：${sd.platform}` : undefined },
+          h("span", { class: "lk-plat", text: sd.platform }),
+          h("b", { class: "lk-title", text: sd.title }),
+          h("span", { class: "lk-raw", text: sd.keyInfo || sd.raw }),
+        )
+      : h("i", { class: `rv lk-side ${cls}`, style: { "--i": String(i) } });
+  const note = c.note;
+  return h(
+    "div",
+    { class: "cin" },
+    eyebrow(c, 0),
+    h("h2", { ...rv(1, { class: "theme" }), "data-maxl": "2" }, c.title || ""),
+    h("div", { class: "lk-sides" }, side(A, "l", 2), h("span", rv(4, { class: "lk-x" }), "×"), side(B, "r", 3)),
+    h("div", rv(5, { class: "lk-common" }), h("span", { class: "lk-cap", text: c.time ? "同在" : "对得上的" }), h("b", { text: c.common || "" })),
+    h("p", rv(6, { class: "lk-insight" }), c.insight || ""),
+    h("p", { class: "lk-caution", text: c.caution || "" }),
+    c.time
+      ? note
+        ? h("p", rv(7, { class: "lk-note" }), h("b", { text: "本人补充：" }), h("span", { text: `${note.yes ? "有关系" : "只是碰巧"}${note.text ? `，${note.text}` : ""}` }), live ? h("button", { type: "button", class: "lk-edit", "data-lk-edit": "", "data-dent": "", text: "改" }) : null)
+        : live
+          ? h("div", rv(7, { class: "lk-ask" }), h("span", { text: "这两件事有关系吗？" }), h("button", { type: "button", "data-lk-yes": "", "data-dent": "", text: "有关系" }), h("button", { type: "button", "data-lk-no": "", "data-dent": "", text: "只是碰巧" }))
+          : h("p", { class: "lk-caution", text: "这两件事有没有关系，要本人说了算。" })
+      : null,
+    foot(c, ctx, page, total),
+  );
+};
+
+// ---------- 年度人格：键帽 ----------
+// 称号、短评、键位、依据都由 keycap.js 算好放在 spec.persona 里，这里只负责画。
+// 键帽是原站的透明角色（assets/jmti，用到才加载），摆位抄原站（jmti.js 的 PLACE，数字是 900 宽画布上的）
 B.persona = (c, ctx, page, total) => {
-  const ev = (c.evidence || []).filter((e) => e && (e.text || e.answer)).slice(0, 4);
-  const share = Boolean(ctx.share);
-  const chip = (e, i) =>
-    share
-      ? h("li", { class: "ps-ev", text: e.answer ? `你选了「${e.answer}」` : e.text })
-      : h("li", null, h("button", { type: "button", class: "ps-ev", "data-ps": String(i), "data-dent": "", "aria-label": "看依据" }, e.answer ? [h("b", { text: e.answer }), h("span", { text: "你的回答" })] : h("b", { text: e.text })));
+  const p = c.persona || {};
+  const live = Boolean(ctx.animate) && !ctx.share;
+  const keys = Array.isArray(p.keys) && p.keys.length ? p.keys : ["SHIFT"];
+  const units = keys.slice(0, 2).map((code, i) => {
+    const [x, y, size, rot] = keys.length > 1 ? (i === 0 ? PLACE.left : PLACE.right) : PLACE.single;
+    return h(
+      "div",
+      { class: "ps-unit", "data-dent": live ? "" : undefined, "aria-hidden": "true", style: { "--as": `${((size * 480) / 900).toFixed(1)}px`, "--ax": `${(((x - 450) * 480) / 900).toFixed(1)}px`, "--ay": `${(((y - 474) * 640) / 1200).toFixed(1)}px`, "--ar": `${rot}rad`, "--i": String(i) } },
+      h("img", { ...rv(i, { class: "ps-art" }), src: `assets/jmti/${ART[code]}.webp`, alt: "", draggable: "false", decoding: "async" }),
+      h("i", rv(i, { class: "ps-shadow" })),
+    );
+  });
   return h(
     "div",
     { class: "cin" },
     h("div", rv(2, { class: "seal" }), h("b", { text: String(cardYear) }), h("i", { text: "年度人格" })),
     eyebrow(c, 0),
-    h("h2", { ...rv(1, { class: "theme ps-title" }), "data-maxl": "2" }, c.title || ""),
+    h("h2", { ...rv(1, { class: "theme ps-title" }), "data-maxl": "2" }, c.title || "", p.tentative ? h("i", { class: "ps-tent", text: "暂定" }) : null),
     c.blurb ? h("p", rv(3, { class: "ps-blurb" }), c.blurb) : null,
-    c.keywords?.length ? h("div", rv(5, { class: "kw" }), c.keywords.map((k) => h("span", { text: k }))) : null,
-    ev.length ? h("ul", rv(6, { class: "ps-evs" }), ...ev.map(chip)) : null,
+    h(
+      "div",
+      { class: "ps-stage" },
+      h("span", { ...rv(4, { class: "ps-faint" }), "data-len": String((p.code || keys.join("+")).length) }, keyName(p.code || keys.join("+"))),
+      h("svg:svg", { ...rv(4, { class: "ps-orbit" }), viewBox: "0 0 400 130", fill: "none", "aria-hidden": "true" }, h("svg:ellipse", { cx: 200, cy: 65, rx: 178, ry: 46, stroke: "currentColor", "stroke-width": 1.2 }), h("svg:circle", { cx: 372, cy: 52, r: 3.2, fill: "currentColor" })),
+      ...units,
+    ),
+    // 底部细线分栏：左边是 JMTI 和键名，右边是「为什么是这颗键」和保存
+    h(
+      "div",
+      rv(7, { class: "ps-foot" }),
+      h("span", { class: "ps-jmti" }, h("b", { text: "JMTI" }), h("i", { text: keyName(p.code || keys.join("+")) })),
+      live
+        ? h("span", { class: "ps-actions" }, h("button", { type: "button", class: "ps-btn", "data-ps-save": "", "data-dent": "", text: "保存这张" }), h("button", { type: "button", class: "ps-btn ps-why", "data-ps": "0", "data-dent": "", text: "为什么是这颗键？" }))
+        : ctx.share ? null : h("span", { class: "ps-actions" }, h("span", { class: "ps-btn is-text", text: "为什么是这颗键？" })),
+    ),
+    ctx.share && ctx.evidence && (c.evidence || []).length ? h("ul", { class: "ps-evs" }, ...c.evidence.slice(0, 2).map((e) => h("li", { class: "ps-ev", text: e.answer ? `你选了「${e.answer}」` : e.text }))) : null,
     foot(c, ctx, page, total),
   );
 };
@@ -524,15 +601,15 @@ const at = (arr, i) => arr[((i % arr.length) + arr.length) % arr.length];
 
 export function fortuneRow(spec, gi, interactive) {
   const g = spec.groups?.[gi];
-  const cur = g?.candidates?.length ? at(g.candidates, g.current) : null;
+  const cur = g?.candidates?.length ? g.candidates[Math.min(g.candidates.length - 1, Math.max(0, g.current))] : null;
   if (!cur) return null;
   const act = (name, text, on) => h("button", { type: "button", "data-ft": name, "data-g": String(gi), "data-dent": "", "aria-pressed": on ? "true" : null }, text);
   return h(
     "div",
     rv(gi + 2, { class: "ft-row" }),
-    h("span", { class: "ft-kind", text: g.kind }),
+    h("span", { class: "ft-kind" }, g.kind, cur.explore ? h("i", { class: "ft-explore", text: "探索推荐" }) : null),
     interactive
-      ? h("div", { class: "ft-act" }, act("like", cur.liked ? "已喜欢" : "喜欢", cur.liked), g.candidates.length > 1 ? act("swap", "换一个") : null)
+      ? h("div", { class: "ft-act" }, act("like", cur.liked ? "已喜欢" : "喜欢", cur.liked), act("done", "已体验"), g.candidates.length > 1 ? act("swap", "换一个") : null)
       : cur.liked
         ? h("span", { class: "ft-liked", text: "已喜欢" }) // 导出和整理台里没有按钮，喜欢过的留一个小标记
         : null,

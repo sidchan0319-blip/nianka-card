@@ -369,3 +369,172 @@ export function knownAll(a) {
   }
   return seen;
 }
+
+// ---------- 来年三签的候选：一首单曲、一部电影、一款游戏 ----------
+// k：听它、看它、玩它的人多半在追求什么。和问答的选项是同一套键：← 回放、CAPS LOCK 熟悉、PRTSC 留住、SPACE 朋友、ESC 独处、TAB 逛逛、SHIFT 换新、ENTER 行动。
+// f：特征标签（和上面的 F 同一套）。g：题材和字眼。每一首都是真实发行过的单曲或专辑里的一首歌。
+const S = (t, c, y, tier, g, f, k, why) => ({ t, c, y, tier, g, k, why, f });
+export const SONGS = [
+  S("海阔天空", "Beyond", 1993, 0, ["路", "海", "远方"], ["band", "rock", "shout", "mandarin", "grand"], ["SPACE", "ENTER"], "一开口就是大合唱，唱给还没放弃的人"),
+  S("光辉岁月", "Beyond", 1990, 0, ["路"], ["band", "rock", "mandarin", "melody"], ["SPACE"], "副歌一响，一屋子人都能接上"),
+  S("晴天", "周杰伦", 2003, 0, ["夏", "雨", "青春"], ["mandarin", "guitar", "youth", "melody"], ["PRTSC", "←"], "木吉他一响就回到放学的那个下午"),
+  S("七里香", "周杰伦", 2004, 0, ["夏", "雨", "青春"], ["mandarin", "melody", "youth", "love"], ["PRTSC"], "把一个夏天写成了情歌"),
+  S("稻香", "周杰伦", 2008, 0, ["家", "路", "青春"], ["mandarin", "guitar", "light", "youth"], ["CAPS LOCK", "ESC"], "唱的是回家和小时候，听着就慢下来"),
+  S("成都", "赵雷", 2016, 0, ["城市", "路", "夜"], ["folk", "guitar", "mandarin", "road", "city"], ["TAB", "PRTSC"], "一座城市、一条走过的路，唱得很慢"),
+  S("南山南", "马頔", 2014, 1, ["山", "孤独"], ["folk", "guitar", "mandarin", "lonely", "ballad"], ["ESC", "PRTSC"], "一个人抱着吉他唱完的民谣"),
+  S("董小姐", "宋冬野", 2013, 1, ["孤独", "路"], ["folk", "guitar", "mandarin", "lonely"], ["ESC"], "低声唱的一首民谣，适合夜里一个人听"),
+  S("理想三旬", "陈鸿宇", 2016, 2, ["路", "孤独"], ["folk", "guitar", "mandarin", "lonely", "road"], ["ESC", "TAB"], "唱给还在路上的人，声音很低"),
+  S("平凡之路", "朴树", 2014, 0, ["路", "远方", "海"], ["mandarin", "rock", "road", "drive"], ["TAB"], "一首关于走了很远的路的歌"),
+  S("那些花儿", "朴树", 1999, 1, ["花", "青春"], ["folk", "guitar", "mandarin", "youth", "ballad"], ["PRTSC"], "唱的是散了的那些人"),
+  S("夜空中最亮的星", "逃跑计划", 2011, 0, ["夜", "星"], ["band", "rock", "light", "chorus", "shout"], ["SPACE", "←"], "副歌是全场一起喊的那种"),
+  S("小情歌", "苏打绿", 2006, 1, ["青春", "爱"], ["band", "mandarin", "ballad", "melody", "light"], ["CAPS LOCK", "PRTSC"], "一首很软的小情歌，听多少遍都不腻"),
+  S("突然好想你", "五月天", 2008, 0, ["夜", "城市"], ["band", "mandarin", "ballad", "loud"], ["PRTSC", "SPACE"], "唱的是忽然想起一个人的那一刻"),
+  S("倔强", "五月天", 2004, 1, ["路"], ["band", "rock", "mandarin", "shout"], ["ENTER", "SPACE"], "一句「我不怕」，唱到嗓子哑"),
+  S("蓝莲花", "许巍", 2002, 0, ["路", "远方", "花"], ["mandarin", "rock", "light", "road", "drive"], ["TAB", "ENTER"], "唱的是出发，开车在路上听最合适"),
+  S("曾经的你", "许巍", 2004, 1, ["路", "远方"], ["mandarin", "rock", "road", "youth"], ["TAB", "PRTSC"], "写给曾经说走就走的自己"),
+  S("你要跳舞吗", "新裤子", 2016, 1, ["夜", "城市"], ["band", "rock", "eighties", "synth", "light"], ["SPACE", "SHIFT"], "合成器一响就想站起来跳"),
+  S("山海", "草东没有派对", 2016, 1, ["山", "海"], ["band", "indie", "shout", "lonely"], ["ESC", "SHIFT"], "喊着唱出来的青年焦虑"),
+  S("光年之外", "邓紫棋", 2016, 0, ["星", "远方", "夜"], ["mandarin", "pop", "grand", "love", "ballad"], ["←"], "副歌高得要踮脚，值得倒回去再听一遍"),
+  S("后来", "刘若英", 1999, 0, ["青春", "爱"], ["mandarin", "ballad", "love", "ktv"], ["PRTSC"], "唱的是后来才懂的事"),
+  S("匆匆那年", "王菲", 2014, 1, ["青春", "爱"], ["mandarin", "ballad", "love"], ["PRTSC"], "声音很轻，唱的是回不去的那年"),
+  S("红豆", "王菲", 1998, 0, ["爱", "冬"], ["mandarin", "ballad", "love", "restrained"], ["PRTSC", "ESC"], "慢慢唱完的一首情歌，适合安静的时候"),
+  S("漠河舞厅", "柳爽", 2020, 1, ["夜", "雪", "孤独"], ["mandarin", "folk", "lonely", "night", "retro"], ["PRTSC", "ESC"], "一个人在舞厅想念另一个人的故事"),
+  S("这世界那么多人", "莫文蔚", 2021, 1, ["爱"], ["mandarin", "ballad", "love", "restrained"], ["PRTSC", "ESC"], "唱得很克制，结尾才放开"),
+  S("孤勇者", "陈奕迅", 2021, 0, ["夜", "城市"], ["mandarin", "pop", "shout", "loud"], ["ENTER", "SHIFT"], "唱给不被看见却在坚持的人"),
+  S("十年", "陈奕迅", 2003, 0, ["爱", "城市"], ["mandarin", "ballad", "love", "ktv"], ["PRTSC"], "KTV 里总有人点的一首"),
+  S("贝加尔湖畔", "李健", 2011, 1, ["湖", "冬", "风"], ["folk", "guitar", "mandarin", "quiet", "ballad"], ["ESC", "TAB"], "唱的是一个很远很安静的湖"),
+  S("爱人错过", "告五人", 2019, 0, ["城市", "爱"], ["band", "mandarin", "indie", "pop", "melody"], ["←"], "副歌一响就忍不住跟着哼"),
+  S("Bohemian Rhapsody", "Queen", 1975, 0, ["夜"], ["band", "rock", "grand", "concept", "artpop"], ["SHIFT", "←"], "六分钟换了好几种唱法，每一段都想倒回去听"),
+  S("Imagine", "John Lennon", 1971, 0, ["梦"], ["pop", "poetry", "restrained", "quiet"], ["ESC", "PRTSC"], "一架钢琴唱完，唱的是想象中的和平"),
+  S("Hallelujah", "Jeff Buckley", 1994, 1, ["夜", "冬"], ["folk", "guitar", "whisper", "quiet", "poetry"], ["ESC"], "一把吉他、一个人的声音，唱到最后几乎在耳语"),
+  S("Hotel California", "Eagles", 1976, 0, ["路", "夜", "沙漠"], ["band", "rock", "road", "guitar"], ["TAB", "←"], "开着车走夜路时的那首歌，吉他独奏值得倒回去"),
+  S("Landslide", "Fleetwood Mac", 1975, 1, ["山", "雪", "风"], ["folk", "guitar", "quiet", "female"], ["ESC", "PRTSC"], "唱的是时间过去、人变了"),
+  S("Fast Car", "Tracy Chapman", 1988, 1, ["车", "路", "城市"], ["folk", "guitar", "female", "road", "quiet"], ["TAB", "ENTER"], "唱的是开车离开一个地方，去过别的生活"),
+  S("Dreams", "Fleetwood Mac", 1977, 1, ["夜", "雨"], ["band", "light", "female", "retro"], ["CAPS LOCK", "←"], "循环起来不腻的一首"),
+  S("Wish You Were Here", "Pink Floyd", 1975, 1, ["海"], ["band", "guitar", "quiet", "restrained"], ["PRTSC", "ESC"], "唱给不在身边的那个人"),
+  S("Nightswimming", "R.E.M.", 1992, 2, ["夜", "水", "月亮"], ["quiet", "night", "restrained"], ["ESC"], "夜里一个人去游泳的那首歌，只有钢琴"),
+  S("Into My Arms", "Nick Cave & The Bad Seeds", 1997, 2, ["冬", "夜"], ["quiet", "restrained", "love", "male"], ["ESC", "PRTSC"], "唱得很低很稳，像在耳边说话"),
+  S("The Night We Met", "Lord Huron", 2015, 1, ["夜", "孤独", "路"], ["folk", "guitar", "night", "lonely"], ["PRTSC", "ESC"], "唱的是回到遇见那个人的那一夜"),
+  S("Skinny Love", "Bon Iver", 2007, 1, ["冬", "孤独"], ["folk", "guitar", "whisper", "lonely", "male"], ["ESC"], "一个人在木屋里录的，声音是喊出来的也是压着的"),
+  S("Holocene", "Bon Iver", 2011, 2, ["冬", "路", "远方"], ["folk", "whisper", "quiet", "broad"], ["ESC", "TAB"], "像走在一片很空旷的雪地里"),
+  S("Bloom", "The Paper Kites", 2013, 2, ["花", "夜"], ["folk", "whisper", "quiet", "light"], ["ESC", "CAPS LOCK"], "前奏一响就安静下来"),
+  S("Space Song", "Beach House", 2015, 2, ["夜", "星", "海"], ["synth", "ambient", "quiet", "night"], ["ESC", "←"], "像漂在太空里，低音一响人就松了"),
+  S("Intro", "The xx", 2009, 1, ["夜", "城市"], ["synth", "quiet", "restrained"], ["ESC", "TAB"], "两分多钟，没有一句多余的词"),
+  S("Apocalypse", "Cigarettes After Sex", 2017, 1, ["夜", "孤独"], ["whisper", "quiet", "lonely", "restrained"], ["ESC"], "整首都像在耳边叹气"),
+  S("Vienna", "Billy Joel", 1977, 1, ["城市", "路"], ["pop", "melody", "light", "restrained"], ["CAPS LOCK", "ESC"], "唱的是不用急着长大"),
+  S("Stand by Me", "Ben E. King", 1961, 0, ["夜", "路"], ["soul", "male", "light", "retro"], ["SPACE", "CAPS LOCK"], "四个人声、一条低音线，听了几十年还在放"),
+  S("What a Wonderful World", "Louis Armstrong", 1967, 0, ["花", "树", "天空"], ["trumpet", "quiet", "retro", "male"], ["PRTSC"], "沙哑的嗓子唱绿树和红花"),
+  S("Fly Me to the Moon", "Frank Sinatra", 1964, 1, ["月", "星", "夜"], ["trumpet", "light", "retro"], ["SPACE", "←"], "老派又轻快，适合倒杯酒慢慢听"),
+  S("La Vie en rose", "Édith Piaf", 1947, 1, ["花", "爱"], ["quiet", "female", "retro", "love"], ["PRTSC", "SPACE"], "一句「玫瑰色的人生」唱了七十多年"),
+  S("Blue Monday", "New Order", 1983, 1, ["城市", "夜"], ["synth", "eighties", "drive", "fast"], ["SHIFT", "ENTER"], "机器一样的鼓点，一响就想动"),
+  S("Take on Me", "a-ha", 1985, 0, ["夜", "城市"], ["synth", "eighties", "fast", "light", "male"], ["SHIFT", "SPACE"], "高音一飙上去就笑了的那种"),
+  S("Billie Jean", "Michael Jackson", 1983, 0, ["夜", "城市", "街"], ["pop", "eighties", "drive", "fast"], ["ENTER", "SHIFT"], "贝斯线一响，脚就跟着走"),
+  S("Purple Rain", "Prince", 1984, 1, ["雨", "夜"], ["rock", "eighties", "grand", "guitar"], ["←", "PRTSC"], "最后一段吉他独奏很长，舍不得关"),
+  S("Dancing Queen", "ABBA", 1976, 0, ["夜"], ["pop", "light", "grand", "retro"], ["SPACE", "←"], "一响起来就有人开始跳"),
+  S("Mr. Blue Sky", "Electric Light Orchestra", 1977, 2, ["路"], ["pop", "light", "grand", "retro"], ["SPACE", "ENTER"], "一开头就像推开门看见大晴天"),
+  S("Here Comes the Sun", "The Beatles", 1969, 1, ["春"], ["guitar", "light", "folk", "pop"], ["CAPS LOCK", "PRTSC"], "冬天过去以后最想听的一首"),
+  S("Let It Be", "The Beatles", 1970, 0, ["夜", "母亲"], ["ballad", "quiet", "poetry"], ["ESC", "PRTSC"], "唱的是「让它去」，钢琴很慢"),
+  S("Blackbird", "The Beatles", 1968, 1, ["夜", "鸟"], ["guitar", "folk", "quiet", "male"], ["ESC"], "只有一把吉他和一个声音"),
+  S("Yesterday", "The Beatles", 1965, 0, ["夜"], ["ballad", "quiet", "poetry", "male"], ["PRTSC"], "被翻唱最多的一首，唱的是回不去的昨天"),
+  S("Fix You", "Coldplay", 2005, 0, ["夜", "路"], ["band", "rock", "grand", "drive"], ["←", "SPACE"], "后半段一起唱的时候最动人"),
+  S("Yellow", "Coldplay", 2000, 0, ["夜", "星", "海"], ["band", "guitar", "rock", "ballad"], ["SPACE", "PRTSC"], "吉他一响就想起星空下的某个人"),
+  S("Creep", "Radiohead", 1992, 0, ["孤独"], ["band", "guitar", "lonely", "male"], ["ESC", "SHIFT"], "唱的是觉得自己不够好"),
+  S("No Surprises", "Radiohead", 1997, 1, ["安静", "焦虑"], ["band", "quiet", "restrained", "anxious"], ["ESC"], "像摇篮曲，唱的却是想逃离"),
+  S("Zombie", "The Cranberries", 1994, 0, ["夜"], ["band", "rock", "shout", "female"], ["SHIFT", "ENTER"], "用喊的唱完的一首反战歌"),
+  S("Linger", "The Cranberries", 1992, 1, ["爱", "夏"], ["band", "ballad", "quiet", "female"], ["PRTSC"], "轻轻唱的，唱的是放不下"),
+  S("Time", "Pink Floyd", 1973, 1, ["路", "远方"], ["band", "drive", "grand", "instru"], ["PRTSC", "←"], "前奏的钟声一响，就知道是它"),
+  S("Viva la Vida", "Coldplay", 2008, 0, ["路"], ["band", "pop", "grand", "chorus"], ["SPACE", "←"], "弦乐和大合唱，一听就记住副歌"),
+  S("Somebody That I Used to Know", "Gotye feat. Kimbra", 2011, 1, ["爱", "城市"], ["pop", "restrained", "light", "indie"], ["PRTSC"], "两个人一人一句，唱的是分开以后"),
+  S("Ho Hey", "The Lumineers", 2012, 1, ["路", "爱"], ["folk", "shout", "light", "band"], ["SPACE", "ENTER"], "一声「Ho」一声「Hey」，一群人跟着喊"),
+  S("Stubborn Love", "The Lumineers", 2012, 2, ["路", "爱"], ["folk", "band", "road", "drive"], ["TAB", "ENTER"], "唱的是明知不好也不肯放手"),
+  S("I Will Wait", "Mumford & Sons", 2012, 1, ["路", "爱"], ["band", "folk", "drive", "shout"], ["ENTER", "SPACE"], "班卓琴一响就往前赶"),
+  S("Little Talks", "Of Monsters and Men", 2011, 1, ["海", "夜"], ["band", "indie", "shout", "light"], ["SPACE", "SHIFT"], "一男一女对着喊，热闹得像篝火"),
+  S("Riptide", "Vance Joy", 2013, 1, ["海", "路"], ["folk", "guitar", "light", "male"], ["TAB", "←"], "简单到只剩几个和弦，却总想再听一遍"),
+  S("Put Your Records On", "Corinne Bailey Rae", 2006, 1, ["夏"], ["soul", "female", "light", "guitar"], ["CAPS LOCK", "ESC"], "唱的是「把唱片放上，放松点」"),
+  S("Lemon", "米津玄師", 2018, 1, ["夜"], ["pop", "ballad", "melody", "restrained"], ["PRTSC", "←"], "唱的是失去以后还留着的味道"),
+  S("打上花火", "DAOKO×米津玄師", 2017, 1, ["夜", "花", "夏"], ["pop", "synth", "light", "fast"], ["SPACE", "PRTSC"], "烟火升起来的那几秒，副歌也跟着炸开"),
+  S("前前前世", "RADWIMPS", 2016, 1, ["夜", "路"], ["band", "rock", "fast", "shout"], ["ENTER", "SHIFT"], "一开口就提速，唱的是「终于找到你」"),
+  S("Pretender", "Official髭男dism", 2019, 1, ["城市", "爱"], ["band", "pop", "ballad", "melody"], ["SHIFT", "←"], "副歌一到就翻上去，钢琴和假声一起"),
+  S("夜に駆ける", "YOASOBI", 2019, 1, ["夜", "城市"], ["synth", "pop", "fast", "night"], ["ENTER", "SHIFT"], "节奏一路往上，唱的是朝夜里跑"),
+];
+// 单曲的特征标签并进 F 的查找表：今年记录里出现这些歌，同样算「见过」
+Object.assign(FK.music, Object.fromEntries(SONGS.map((s) => [norm(s.t), s.f])));
+
+// 名录里电影和游戏对应的那颗键（和 SONGS 的 k 同义）
+export const KEYS_OF = {
+  film: {
+    "完美的日子": ["CAPS LOCK", "ESC"], "海街日记": ["SPACE", "PRTSC"], "驾驶我的车": ["ESC", "PRTSC"], "刺客聂隐娘": ["PRTSC", "ESC"], "山河故人": ["PRTSC", "TAB"],
+    "花样年华": ["PRTSC", "ESC"], "爱乐之城": ["SPACE", "←"], "寻梦环游记": ["SPACE", "PRTSC"], "沙丘": ["TAB"], "让子弹飞": ["SPACE"], "流浪地球": ["TAB"],
+    "午夜巴黎": ["TAB"], "迷失东京": ["ESC", "←"], "七宗罪": ["SHIFT"], "看不见的客人": ["SHIFT"], "控方证人": ["SHIFT"], "杀人回忆": ["SHIFT"], "沉默的羔羊": ["SHIFT"],
+    "七武士": ["ENTER"], "罗马": ["PRTSC"], "辛德勒的名单": ["PRTSC"], "大佛普拉斯": ["TAB"], "蝴蝶梦": ["SHIFT"], "群鸟": ["SHIFT"], "夺魂索": ["SHIFT"], "西北偏北": ["TAB"],
+  },
+  game: {
+    "风之旅人": ["TAB", "ESC"], "旺达与巨像": ["ESC", "TAB"], "星露谷物语": ["CAPS LOCK", "SPACE"], "塞尔达传说：王国之泪": ["TAB", "SHIFT"], "艾尔登法环": ["ENTER", "ESC"],
+    "黑神话：悟空": ["ENTER", "SHIFT"], "博德之门 3": ["SPACE", "TAB"], "双影奇境": ["SPACE"], "只狼：影逝二度": ["ENTER", "ESC"], "极乐迪斯科": ["TAB", "SHIFT"],
+    "双人成行": ["SPACE"], "哈迪斯": ["←", "ENTER"],
+  },
+};
+// 电影候选再补一批（都是真实上映过的电影），每一部都标了对应的那颗键
+for (const [t, c, y, tier, g, f, k, why] of [
+  ["怦然心动", "罗伯·莱纳", 2010, 0, ["青春", "爱", "树"], ["romance", "growth", "literature"], ["PRTSC"], "一棵树、两个孩子，一封没说出口的喜欢"],
+  ["千与千寻", "宫崎骏", 2001, 0, ["海", "家"], ["animation", "fancy", "growth", "family"], ["TAB", "ENTER"], "闯进一座给神洗澡的小镇，一路把自己的名字找回来"],
+  ["龙猫", "宫崎骏", 1988, 1, ["家", "森林", "夏"], ["animation", "family", "nature", "heal"], ["CAPS LOCK", "ESC"], "乡下的一整个夏天，等一辆猫巴士"],
+  ["肖申克的救赎", "弗兰克·德拉邦特", 1994, 0, ["希望", "朋友"], ["hope", "friend", "realism", "literature"], ["ENTER", "PRTSC"], "一把小锤子，凿了十九年"],
+  ["阿甘正传", "罗伯特·泽米吉斯", 1994, 0, ["路", "跑"], ["road", "hope", "growth", "history"], ["TAB", "ENTER"], "一个人跑过了美国三十年的路"],
+  ["当幸福来敲门", "加布里尔·穆奇诺", 2006, 1, ["城市", "打工"], ["realism", "dream", "family", "city"], ["ENTER", "SPACE"], "带着孩子睡过厕所，第二天照样穿上西装"],
+  ["泰坦尼克号", "詹姆斯·卡梅隆", 1997, 0, ["海", "爱", "船"], ["romance", "epic", "love", "disaster"], ["SPACE", "←"], "船沉了，主题曲唱了快三十年"],
+  ["星际穿越", "克里斯托弗·诺兰", 2014, 0, ["太空", "家", "时间"], ["scifi", "space", "epic", "family"], ["TAB", "PRTSC"], "穿过虫洞，回头是一只父亲的表"],
+  ["盗梦空间", "克里斯托弗·诺兰", 2010, 0, ["梦", "城市"], ["scifi", "concept", "action", "dream"], ["SHIFT", "ENTER"], "梦里再做梦，陀螺最后停没停你自己想"],
+  ["楚门的世界", "彼得·威尔", 1998, 1, ["海", "家"], ["concept", "dream", "realism", "scifi"], ["SHIFT", "ENTER"], "一个人的一生是一场直播，他划船撞到了天边"],
+  ["疯狂动物城", "拜伦·霍华德", 2016, 0, ["城市", "动物"], ["animation", "comedy", "crime", "growth"], ["SPACE", "TAB"], "一只兔子进城当警察，和一只狐狸搭档"],
+  ["满江红", "张艺谋", 2023, 1, ["刀"], ["mandarin", "suspense", "twist", "martial"], ["SHIFT", "SPACE"], "一座大院里，一夜之间连翻好几次"],
+  ["长安三万里", "谢君伟", 2023, 1, ["诗", "路"], ["animation", "mandarin", "literature", "history"], ["PRTSC", "TAB"], "高适眼里的李白，和四十八首唐诗"],
+  ["奥本海默", "克里斯托弗·诺兰", 2023, 1, ["战争", "历史"], ["history", "realism", "pressure", "literature"], ["ENTER", "PRTSC"], "三个小时，一颗炸弹怎么造出来、又怎么放不下"],
+  ["流浪地球2", "郭帆", 2023, 1, ["太空", "家", "远方"], ["scifi", "space", "epic", "mandarin"], ["TAB", "SPACE"], "把月亮推走之前，先讲人怎么活下来"],
+  ["哪吒之魔童闹海", "饺子", 2025, 0, ["海", "神话"], ["animation", "mandarin", "fancy", "mythology"], ["ENTER", "SHIFT"], "「我命由我不由天」的下一章"],
+  ["热辣滚烫", "贾玲", 2024, 1, ["拳", "城市"], ["mandarin", "growth", "realism", "action"], ["ENTER", "SHIFT"], "一个人练了一年拳，只为赢自己一次"],
+  ["飞驰人生", "韩寒", 2019, 1, ["车", "路"], ["mandarin", "comedy", "road", "dream"], ["ENTER", "TAB"], "过气车手回到赛场，巴音布鲁克没有海"],
+  ["海蒂和爷爷", "阿兰·葛斯彭纳", 2015, 2, ["山", "家"], ["heal", "family", "nature", "growth"], ["ESC", "CAPS LOCK"], "阿尔卑斯山上的一个孩子和一个倔老头"],
+  ["小森林 冬春篇", "森淳一", 2015, 2, ["田", "雪", "春"], ["heal", "slow", "nature", "realism"], ["CAPS LOCK", "ESC"], "一个女孩回到山里，按着季节种地做饭"],
+  ["白日梦想家", "本·斯蒂勒", 2013, 1, ["路", "远方", "雪"], ["dream", "road", "nature", "heal"], ["TAB", "ENTER"], "一个不敢出门的人，飞去冰岛找一张底片"],
+  ["帕丁顿熊2", "保罗·金", 2017, 1, ["家", "城市"], ["heal", "family", "comedy", "fancy"], ["SPACE", "PRTSC"], "一只熊想给姑姑买一份生日礼物"],
+  ["布达佩斯大饭店", "韦斯·安德森", 2014, 1, ["雪", "山"], ["concept", "comedy", "history", "fancy"], ["TAB", "PRTSC"], "粉红色的饭店、一块蛋糕和一首诗"],
+  ["绿皮书", "彼得·法雷里", 2018, 0, ["路", "钢琴"], ["road", "friend", "realism", "history"], ["TAB", "SPACE"], "一辆车一路往南，两个人从雇主成了朋友"],
+  ["摔跤吧！爸爸", "涅提·蒂瓦里", 2016, 0, ["家"], ["family", "growth", "realism", "action"], ["ENTER", "SPACE"], "父亲把两个女儿练成了世界冠军"],
+  ["寄生虫", "奉俊昊", 2019, 0, ["家", "雨"], ["dark", "realism", "twist", "pressure"], ["SHIFT", "PRTSC"], "半地下室的一家人，一步步住进别人的家"],
+  ["婚姻故事", "诺亚·鲍姆巴赫", 2019, 2, ["城市", "家"], ["realism", "romance", "pressure"], ["PRTSC", "ESC"], "一场离婚，把两个人最好和最坏的样子都留了下来"],
+  ["爱在黎明破晓前", "理查德·林克莱特", 1995, 1, ["夜", "城市", "路"], ["romance", "city", "road", "ambiguous"], ["SPACE", "TAB"], "一整夜在维也纳走路、说话"],
+  ["菊次郎的夏天", "北野武", 1999, 1, ["夏", "路", "海"], ["heal", "comedy", "road", "growth"], ["TAB", "SPACE"], "一个混混大叔陪一个孩子去找妈妈"],
+  ["入殓师", "泷田洋二郎", 2008, 1, ["冬", "雪"], ["heal", "realism", "slow", "literature"], ["PRTSC", "ESC"], "给逝者化妆的人，慢慢懂得告别"],
+]) {
+  CATALOG.film.push({ t, c, y, tier, g, why });
+  FK.film[norm(t)] = f;
+  KEYS_OF.film[t] = k;
+}
+// 剧集：不顶替「一部电影」
+export const SERIES = new Set(["请回答 1988", "漫长的季节"]);
+// 游戏候选再补几款，都是真实发行过的
+for (const [t, c, y, tier, g, f, k, why] of [
+  ["塞尔达传说：旷野之息", "任天堂", 2017, 0, ["原野", "远方", "路"], ["open", "adventure", "freedom", "quiet"], ["TAB", "ESC"], "整片原野都能爬，很多风景在地图边上"],
+  ["空洞骑士", "Team Cherry", 2017, 1, ["夜", "孤独", "昆虫"], ["indie", "souls", "alone", "dark"], ["ENTER", "ESC"], "一个人在地底一层层往下找路，打败了就想再来一次"],
+  ["蔚蓝", "Matt Makes Games", 2018, 1, ["山", "雪", "孤独"], ["indie", "journey", "alone", "drive"], ["ENTER"], "一座山一段人生，死几百次也要爬到顶"],
+  ["集合啦！动物森友会", "任天堂", 2020, 0, ["春", "日常", "朋友"], ["cozy", "farming", "friend", "heal"], ["CAPS LOCK", "SPACE"], "每天上岛浇浇水、和朋友互相串门"],
+  ["传送门 2", "Valve", 2011, 0, ["实验室"], ["puzzle", "coop", "concept", "sci"], ["SHIFT", "SPACE"], "拿着一把传送枪想解法，双人模式更要两个人一起想"],
+  ["文明 VI", "Firaxis Games", 2016, 1, ["历史", "世界"], ["turn", "history", "sandbox", "realistic"], ["CAPS LOCK", "ENTER"], "再一回合就天亮了，一局能玩一整晚"],
+  ["对马岛之魂", "Sucker Punch", 2020, 1, ["秋", "风", "武士"], ["samurai", "open", "art", "journey"], ["TAB", "PRTSC"], "跟着风走，一路上都是可以停下来看的地方"],
+  ["Unpacking", "Witch Beam", 2021, 2, ["家", "日常", "搬家"], ["cozy", "puzzle", "indie", "quiet"], ["CAPS LOCK", "PRTSC"], "把箱子一件件拆开摆好，像把一段日子重新安顿"],
+]) {
+  CATALOG.game.push({ t, c, y, tier, g, why });
+  FK.game[norm(t)] = f;
+  KEYS_OF.game[t] = k;
+}
+// 跨类推荐时说清「具体相似在哪儿」：每一类、每一种追求一句话，只给带这颗键的候选用
+export const SIM = {
+  music: { "←": "副歌值得倒回去再听一遍", "CAPS LOCK": "是那种听熟了就一直放着的歌", PRTSC: "一听就把某段日子带回来", SPACE: "适合和朋友一起放声跟唱", ESC: "适合一个人戴着耳机听", TAB: "听着像在路上，往哪走都行", SHIFT: "和今年的歌单不太一样，可以先试一遍", ENTER: "前奏一响就想跟着动起来" },
+  film: { "←": "有值得倒回去再看的那几分钟", "CAPS LOCK": "是吃饭时会顺手放的那种", PRTSC: "看完会把某个画面记很久", SPACE: "适合和朋友一起看、看完有的聊", ESC: "一个人安安静静看正合适", TAB: "像跟着主角走了一趟远处", SHIFT: "和今年常看的路子不一样", ENTER: "从头到尾都不让人走神" },
+  game: { "←": "同一关值得反复重来", "CAPS LOCK": "每天来一会儿、慢慢攒的那种", PRTSC: "走到哪都想停下来截一张", SPACE: "本来就是给人一起玩的", ESC: "一个人慢慢玩、不打扰别人", TAB: "地图大，走到哪算哪", SHIFT: "和今年玩过的类型都不一样", ENTER: "上手就想一口气打通" },
+};
+// 候选的键：单曲写在每一条里，电影和游戏在 KEYS_OF
+export const keysOf = (kind, e) => (kind === "music" ? e.k : KEYS_OF[kind]?.[e.t]) || [];
+// 哪些能进三签：音乐只用单曲，电影里去掉剧集
+export const pickable = (kind) => (kind === "music" ? SONGS : kind === "film" ? CATALOG.film.filter((e) => !SERIES.has(e.t)) : CATALOG[kind] || []);

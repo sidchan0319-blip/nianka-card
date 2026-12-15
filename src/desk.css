@@ -84,31 +84,72 @@
 @media (max-width: 349px) { .desk > .t1, .desk > .ph2, .desk > .c2 { display: none; } }
 @media (prefers-reduced-motion: reduce) { .dk-rule { transition: none; } }
 
-/* ---------- 问答页 ---------- */
+/* ---------- 问答页：一次一题 ---------- */
 .year-select { width: fit-content; }
 .q-list { display: grid; gap: 16px; margin-top: 8px; }
-.q { margin: 0; padding: 20px 20px 18px; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--bg-2); }
-.q-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.q-list.in-sheet { margin-top: 10px; }
+.q-one { margin-top: 14px; }
+.q { margin: 0; padding: 22px 22px 20px; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--bg-2); animation: thumbIn .4s var(--spring) both; }
+.q-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .q-kind { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; color: var(--accent-hi); }
-.q-stem { font-size: 18px; font-weight: 600; }
-.q-works { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 14px; }
-.q-work { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px 4px 11px; border-radius: 999px; background: var(--bg-3); font-size: 13px; }
-.q-drop { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 0; background: rgba(217, 107, 107, .18); color: #e39b9b; cursor: pointer; }
-.q-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
-.q-opt { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r-m); border: 1.5px solid var(--line-2); cursor: pointer; transition: border-color .2s, background .2s; }
-.q-opt.on { border-color: var(--accent); background: var(--accent-soft); }
+.q-adjust { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border: 1px solid var(--line-2); border-radius: 999px; background: transparent; color: var(--fg-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: border-color .2s, color .2s, background .2s; }
+.q-adjust:hover { border-color: var(--accent-line); color: var(--fg); background: rgba(255,255,255,.04); }
+/* 先给一两条具体记录 */
+.q-records { display: grid; gap: 6px; margin: 14px 0 0; }
+.q-rec-k { font-size: 12px; letter-spacing: .04em; color: var(--fg-3); }
+.q-rec { display: block; padding: 9px 13px; border-radius: 12px; background: var(--bg-3); font-size: 14px; line-height: 1.45; color: var(--fg-2); border-left: 3px solid var(--accent); }
+.q-stem { margin: 16px 0 14px; font-size: 20px; font-weight: 650; letter-spacing: -.012em; line-height: 1.4; }
+.q-opts { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.q-opt { position: relative; display: flex; gap: 12px; align-items: flex-start; padding: 13px 14px 13px 13px; border-radius: var(--r-m); border: 1.5px solid var(--line-2); cursor: pointer; transition: border-color .15s, background .15s; }
+.q-opt:hover { border-color: var(--line); background: rgba(255,255,255,.025); }
+.q-opt:focus-within { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+/* 选中样式以原生 checked 为准；.on 是同步过来的同一件事（脚本 flow.js），老的浏览器没有 :has 也亮 */
+.q-opt:has(input:checked), .q-opt.on { border-color: var(--accent); background: var(--accent-soft); }
 .q-opt input { position: absolute; opacity: 0; pointer-events: none; }
-.q-opt i { flex: none; position: relative; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--line-2); }
-.q-opt.on i { border-color: var(--accent); }
-.q-opt.on i::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--accent); }
-.q-opt span { display: grid; gap: 2px; }
-.q-opt b { font-weight: 600; font-size: 14.5px; }
-.q-opt em { font-style: normal; font-size: 12px; color: var(--fg-3); }
+.q-opt i { flex: none; position: relative; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--line-2); transition: border-color .15s, background .15s; }
+.q-opt:has(input:checked) i, .q-opt.on i { border-color: var(--accent); background: var(--accent); }
+/* 实心的勾 */
+.q-opt i::after { content: ""; position: absolute; left: 6px; top: 3px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(42deg) scale(0); transition: transform .18s var(--spring); }
+.q-opt:has(input:checked) i::after, .q-opt.on i::after { transform: rotate(42deg) scale(1); }
+.q-opt:active i { transform: scale(.9); }
+.q-opt span { display: grid; gap: 3px; }
+.q-opt b { font-weight: 600; font-size: 15px; line-height: 1.4; }
+.q-opt em { font-style: normal; font-size: 12.5px; line-height: 1.45; color: var(--fg-3); }
+.q-opt.compact { padding: 10px 12px; }
+.q-opt.compact b { font-size: 14px; }
+/* 第几题 */
+.q-steps { list-style: none; display: flex; gap: 8px; margin: 14px 0 0; padding: 0; }
+.q-steps li { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--line-2); font-family: var(--mono); font-size: 11px; color: var(--fg-3); transition: all .2s; }
+.q-steps li.done { border-color: var(--accent); color: var(--accent-hi); }
+.q-steps li.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.q-steps.in-sheet { margin-top: 0; }
+.q-steps.in-sheet li { width: auto; padding: 0 10px; border-radius: 999px; cursor: pointer; }
+.q-steps.in-sheet li button { all: unset; cursor: pointer; }
+.q-foot { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.q-foot .fine { margin: 0; }
+.sheet-pager { display: flex; justify-content: space-between; margin-top: 6px; }
+/* 调整依据 */
+.adj { display: grid; gap: 16px; }
+.adj-sec { display: grid; gap: 10px; padding: 12px 14px; border-radius: var(--r-m); background: var(--bg-3); }
+.adj-sec > b { font-size: 12px; letter-spacing: .04em; color: var(--fg-3); }
 .q-empty { display: flex; gap: 10px; align-items: flex-start; padding: 18px 20px; border-radius: var(--r-xl); background: var(--bg-2); border: 1px solid var(--line); color: var(--fg-2); }
 .q-empty p { font-size: 15px; line-height: 1.6; }
-.in-sheet .q { padding: 8px 0 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; }
-.in-sheet .q:first-child { border-top: 0; padding-top: 0; }
-.in-sheet .q-stem { font-size: 16px; }
+.in-sheet .q { padding: 10px 0 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; animation: none; }
+.in-sheet .q-stem { font-size: 17px; margin-top: 12px; }
+.in-sheet .q-records { margin-top: 10px; }
+.in-sheet .q-adjust { display: none; }
+/* 素材页的几项数、重复的截图 */
+.extra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+.extra-item { display: grid; gap: 6px; font-size: 13px; color: var(--fg-2); }
+.thumb.is-dup img { opacity: .45; }
+.thumb.is-dup .thumb-tag { background: var(--accent); color: #fff; }
+.bar-left { display: flex; gap: 6px; }
+.cat-note { margin-left: 6px; font-style: normal; font-weight: 500; opacity: .8; }
+/* 数字对不上的几处 */
+.conflicts { margin-top: 20px; padding: 16px 18px; border-radius: var(--r-xl); background: var(--warn-soft); border: 1px solid var(--warn); }
+.conflict-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.cf-opts { display: grid; gap: 8px; }
+.center { text-align: center; margin-top: 16px; }
 .hl-mood { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 13px; color: var(--fg-3); }
 .hl-mood select, .year-select { font: inherit; font-size: 13px; color: var(--fg); background: var(--bg-3); border: 1px solid var(--line-2); border-radius: 10px; padding: 5px 8px; }
 .ev-body { display: grid; gap: 12px; }
@@ -121,6 +162,13 @@
 .dk-years b { font-weight: 600; }
 .dk-years span { font-size: 14px; }
 .dk-years small { font-size: 12px; color: var(--fg-3); }
+.dk-years .dk-key { font-size: 13.5px; font-weight: 600; color: var(--accent-hi); }
+.dk-years .btn { justify-self: start; margin-top: 4px; }
+.dk-arch-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+.dk-arch-foot .fine { margin: 0; }
+.dk-clear { all: unset; cursor: pointer; font-size: 13px; color: var(--fg-3); text-decoration: underline; text-underline-offset: 3px; }
+.desk-actions .dk-clear { margin-left: 4px; align-self: center; }
+.dk-menu .dk-clear { display: none; }
 
 /* ---------- 年报外壳：星图 ---------- */
 .viewer.sh { background: #070d1f; }

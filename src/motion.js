@@ -59,6 +59,30 @@ const KINDS = [
   [".theme, .h-display, .h-serif, .lines", ["mSide", "mSide", "mDrop", "mChars"]], // 左右弹入 / 翻页落下 / 字符错位
   [".eyebrow, .addr, .cf, .tag, .chip, .flag", ["mTicket", "mChars", "mSide"]], // 票根抽出
 ];
+// 本机拼的两张卡有自己的时序（选择器、进场、等多少毫秒、走多久），不走抽签：
+// 人格卡：键帽先浮起、落下回弹，称号和短评顺势显现；关联页：两个来源先合拢，对得上的那一样再落到结论里
+const SCORE = {
+  persona: [
+    [".ps-art", "psRise", 40, 1.25],
+    [".ps-shadow", "psShadow", 40, 1.25],
+    [".eyebrow", "mTicket", 120, 0.8],
+    [".ps-faint, .ps-orbit", "psFade", 320, 0.9],
+    [".ps-title", "psText", 560, 0.8],
+    [".ps-blurb", "psText", 680, 0.8],
+    [".ps-foot", "psText", 860, 0.7],
+    [".seal", "mStamp", 900, 0.9],
+    [".cf", "mTicket", 980, 0.8],
+  ],
+  link: [
+    [".lk-side.l", "lkL", 60, 0.9],
+    [".lk-side.r", "lkR", 60, 0.9],
+    [".lk-x", "psFade", 520, 0.5],
+    [".lk-common", "lkDrop", 620, 0.9],
+    [".lk-insight", "psText", 900, 0.8],
+    [".lk-caution", "psText", 1000, 0.7],
+    [".lk-ask, .lk-note", "psText", 1100, 0.7],
+  ],
+};
 const EASES = ["cubic-bezier(.22,.61,.36,1)", "cubic-bezier(.34,1.3,.64,1)", "cubic-bezier(.2,.9,.28,1.16)"];
 const SIDES = ["L", "R", "T", "B"];
 const DIRS = { L: [1, 0], R: [-1, 0], T: [0, 1], B: [0, -1] }; // 指向卡片内部
@@ -75,6 +99,7 @@ export function decorate(card, seed, i) {
     if (n.classList.contains("grow")) kind = "cardGrow";
     else if (n.classList.contains("growx")) kind = "cardGrowX";
     const idx = Number(n.style.getPropertyValue("--i")) || Math.min(k, 3);
+    const cue = (SCORE[card.dataset.layout] || []).find(([sel]) => n.matches(sel));
     // 大多数元素从这张卡的主方向进来，少数从别的方向
     const from = r() < 0.68 ? plan.primary : at(r(), SIDES);
     const [ux, uy] = DIRS[from];
@@ -86,9 +111,17 @@ export function decorate(card, seed, i) {
     s.setProperty("--fr", `${((r() - 0.5) * (kind === "mFloat" ? 24 : 8)).toFixed(1)}deg`);
     // 时序：越靠后等得越久（非线性），再按种子抖一抖，偶尔和邻居换位
     const j = Math.max(0, idx > 0 && r() < 0.3 ? idx + (r() < 0.5 ? -1 : 1) : idx);
-    s.setProperty("--d", `${stagger(seed ^ Math.imul(i + 1, 131), j, plan.base)}ms`);
-    s.setProperty("--dur", kind === "cardGrow" ? ".95s" : kind === "cardGrowX" ? "1s" : `${(0.82 + r() * 0.34).toFixed(2)}s`);
-    s.setProperty("--me", kind === "cardGrow" || kind === "cardGrowX" ? "cubic-bezier(.34,1.3,.64,1)" : at(r(), EASES));
+    if (cue) {
+      // 组合键的两颗键帽一前一后
+      kind = cue[1];
+      s.setProperty("--d", `${cue[2] + (cue[1] === "psRise" || cue[1] === "psShadow" ? idx * 90 : 0)}ms`);
+      s.setProperty("--dur", `${cue[3]}s`);
+      s.setProperty("--me", "cubic-bezier(.3,.7,.3,1)");
+    } else {
+      s.setProperty("--d", `${stagger(seed ^ Math.imul(i + 1, 131), j, plan.base)}ms`);
+      s.setProperty("--dur", kind === "cardGrow" ? ".95s" : kind === "cardGrowX" ? "1s" : `${(0.82 + r() * 0.34).toFixed(2)}s`);
+      s.setProperty("--me", kind === "cardGrow" || kind === "cardGrowX" ? "cubic-bezier(.34,1.3,.64,1)" : at(r(), EASES));
+    }
     n.style.transformOrigin = kind === "mDrop" ? "50% 0" : kind === "mTicket" ? (from === "R" ? "100% 50%" : "0% 50%") : "";
     // 退场换一个方向，不能只是淡出
     const to = at(r(), SIDES.filter((d) => d !== from));

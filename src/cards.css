@@ -300,6 +300,7 @@
 .ft-row { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "kind act" "main main"; align-items: center; column-gap: 10px; row-gap: 5px; padding: 12px 12px 13px 18px; border-radius: 22px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--ink-14), 0 6px 16px rgba(0,0,0,.07); overflow: hidden; }
 .ft-kind { grid-area: kind; font-family: var(--f-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .16em; color: var(--accent); }
 .ft-act { grid-area: act; display: flex; gap: 6px; }
+.ft-explore { margin-left: 8px; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; font-style: normal; font-size: 9.5px; letter-spacing: .1em; opacity: .9; }
 .ft-liked { grid-area: act; justify-self: end; padding: 4px 11px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 600; }
 .ft-act button, .ft-skip {
   appearance: none; height: 28px; padding: 0 12px; border: 1.5px solid var(--ink-22); border-radius: 999px; background: var(--paper); color: var(--ink);
@@ -399,18 +400,101 @@
 .pf-notes li { position: relative; padding-left: 12px; }
 .pf-notes li::before { content: ""; position: absolute; left: 0; top: .66em; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-45); }
 
-/* ---------- 年度人格：一句称号、一句短评、点得开的依据 ---------- */
-.l-persona .seal { position: absolute; z-index: 2; top: 34px; right: 34px; width: 92px; height: 92px; border-radius: 24px; background: var(--accent); color: var(--accent-ink); transform: translate(4px, 6px) rotate(6deg); display: grid; place-content: center; text-align: center; }
+/* ---------- 年度概览 ---------- */
+.l-overview .theme { margin-top: 22px; font-size: 40px; }
+.ov-list { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 6px; }
+.ov-row { display: grid; grid-template-columns: 72px 46px 1fr; align-items: baseline; gap: 10px; padding: 9px 12px 9px 14px; border-radius: 14px; background: var(--ink-06); }
+.ov-row:nth-child(2n) { background: transparent; box-shadow: inset 0 0 0 1px var(--ink-06); }
+.ov-row .k { font-size: 13px; font-weight: 600; color: var(--ink-70); }
+.ov-row .v { font-family: var(--f-mono); font-size: 11px; color: var(--ink-45); }
+.ov-row .n { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-row.mine { grid-template-columns: 72px 1fr; border-left: 3px solid var(--accent); background: transparent; box-shadow: none; }
+.ov-row.mine .k { color: var(--accent); }
+.ov-row.mine .n { font-size: 14px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* ---------- 一条跨 App 的关联：两侧各一张来源卡，中间是对得上的那一样 ---------- */
+.l-link .theme { margin: 22px 0 0; font-size: 44px; }
+.lk-sides { display: grid; grid-template-columns: 1fr 22px 1fr; align-items: stretch; gap: 8px; margin-top: 26px; }
+.lk-side { position: relative; display: grid; align-content: start; gap: 6px; min-width: 0; padding: 14px 14px 13px; border-radius: 20px; background: var(--ink-06); text-align: left; font: inherit; color: inherit; border: 0; }
+button.lk-side { cursor: pointer; -webkit-appearance: none; appearance: none; transition: background .2s; }
+button.lk-side:hover { background: var(--ink-10); }
+.lk-plat { font-family: var(--f-mono); font-size: 10.5px; letter-spacing: .14em; color: var(--accent); }
+.lk-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 16px; font-weight: 600; line-height: 1.35; }
+.lk-raw { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; line-height: 1.45; color: var(--ink-70); }
+.lk-x { align-self: center; font-family: var(--f-mono); font-size: 14px; color: var(--ink-45); text-align: center; }
+.lk-common { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 18px; min-width: 0; }
+.lk-cap { font-size: 11px; letter-spacing: .1em; color: var(--ink-45); white-space: nowrap; }
+.lk-common b { min-width: 0; padding: 6px 14px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lk-insight { margin: 16px 0 0; font-size: 16px; line-height: 1.55; color: var(--ink-86); text-align: center; text-wrap: balance; }
+.lk-caution { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink-45); text-align: center; }
+.lk-ask { margin: auto 0 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
+.lk-ask span { font-size: 13px; color: var(--ink-70); margin-right: 4px; }
+.lk-ask button, .lk-edit { appearance: none; -webkit-appearance: none; height: 30px; padding: 0 13px; border: 1.5px solid var(--ink-22); border-radius: 999px; background: var(--paper); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.lk-ask button:hover, .lk-edit:hover { border-color: var(--ink-45); }
+.lk-note { margin: auto 0 0; padding: 12px 14px; border-radius: 16px; background: var(--ink-06); font-size: 14px; line-height: 1.5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lk-note b { color: var(--accent); font-weight: 600; }
+.lk-edit { height: 26px; margin-left: auto; padding: 0 10px; font-size: 12px; }
+
+/* ---------- 年度人格：键帽 ---------- */
+/* 顶部左对齐称号和短评，中间让原色键帽占主视觉，背后是低透明度的键名和一道细轨道，脚下有接触阴影；底部细线分栏 */
+.l-persona .cin { padding: 40px 40px 36px; }
+.l-persona .seal { position: absolute; z-index: 3; top: 34px; right: 34px; width: 92px; height: 92px; border-radius: 24px; background: var(--accent); color: var(--accent-ink); transform: translate(4px, 6px) rotate(6deg); display: grid; place-content: center; text-align: center; box-shadow: 0 8px 18px rgba(216,64,44,.22); }
 .l-persona .seal b { font-family: var(--f-display); font-size: 40px; line-height: 1; font-weight: 400; }
 .l-persona .seal i { margin-top: 4px; font-style: normal; font-size: 9px; font-weight: 600; letter-spacing: .2em; }
 .l-persona .theme { margin: 26px 118px 0 0; font-size: 50px; line-height: 1.12; text-wrap: balance; }
-.l-persona .ps-blurb { margin: 18px 0 0; font-size: 17px; line-height: 1.55; color: var(--ink-86); }
-.l-persona .kw { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 14px; }
-.l-persona .kw span { padding: 7px 14px; border: 1.5px solid var(--ink-22); border-radius: 999px; font-size: 13px; font-weight: 600; }
-.l-persona .ps-evs { list-style: none; margin: auto 0 20px; padding: 0; display: grid; gap: 8px; }
-.l-persona .ps-ev { display: flex; align-items: baseline; gap: 8px; width: 100%; margin: 0; padding: 12px 16px; border-radius: 18px; background: var(--ink-06); text-align: left; font: inherit; font-size: 14px; color: inherit; }
-.l-persona button.ps-ev { border: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
-.l-persona button.ps-ev:hover { background: var(--ink-10); }
-.l-persona .ps-ev b { font-weight: 600; }
-.l-persona .ps-ev span { font-size: 12px; color: var(--ink-70); }
-.l-persona .cf { margin-top: auto; }
+.ps-tent { display: inline-block; vertical-align: middle; margin-left: 10px; padding: 4px 10px; border-radius: 999px; border: 1.5px solid var(--ink-22); font-family: var(--f-mono); font-style: normal; font-size: 11px; font-weight: 500; letter-spacing: .12em; color: var(--ink-70); transform: translateY(-6px); }
+.l-persona .ps-blurb { margin: 16px 0 0; font-size: 17px; line-height: 1.55; color: var(--ink-86); }
+.ps-stage { position: relative; flex: 1; min-height: 0; margin: 6px 0 4px; display: grid; place-items: center; --gold: #c9962f; }
+.ps-stage > * { grid-area: 1 / 1; }
+/* 淡的程度写在颜色里，不用 opacity：静态展示时 .rv 会被强制成不透明 */
+.ps-faint { place-self: center; max-width: 100%; font-family: var(--f-display); font-size: 118px; line-height: 1; letter-spacing: .04em; color: rgba(27,26,24,.075); white-space: nowrap; overflow: hidden; pointer-events: none; }
+.ps-faint[data-len="6"], .ps-faint[data-len="7"] { font-size: 96px; }
+.ps-faint[data-len="8"], .ps-faint[data-len="9"] { font-size: 84px; }
+.ps-faint[data-len="10"], .ps-faint[data-len="11"] { font-size: 72px; }
+.ps-faint[data-len="12"], .ps-faint[data-len="13"], .ps-faint[data-len="14"], .ps-faint[data-len="15"] { font-size: 60px; }
+.ps-orbit { place-self: center; width: 410px; height: 133px; translate: 0 26px; color: rgba(201,150,47,.6); pointer-events: none; }
+/* 键帽的大小和摆位抄原站（jmti.js 的 PLACE，由 cards.js 换算成 --as / --ax / --ay / --ar） */
+.ps-unit { position: relative; width: min(var(--as), 84%); height: min(var(--as), 94%); translate: var(--ax) var(--ay); }
+.ps-art { position: relative; z-index: 2; width: 100%; height: 100%; object-fit: contain; rotate: var(--ar); }
+.ps-shadow { position: absolute; z-index: 1; left: 18%; right: 18%; bottom: 2%; height: 9%; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(20,16,10,.42), rgba(20,16,10,0) 70%); filter: blur(3px); }
+.ps-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1.5px solid var(--ink-14); }
+.ps-jmti { display: inline-flex; align-items: baseline; gap: 10px; flex: 1 1 auto; min-width: 0; }
+.ps-jmti b { font-family: var(--f-mono); font-size: 11px; font-weight: 500; letter-spacing: .18em; color: var(--ink-45); }
+.ps-jmti i { font-family: var(--f-mono); font-style: normal; font-size: 12.5px; font-weight: 500; letter-spacing: .1em; color: var(--ink-86); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-actions { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.ps-btn { appearance: none; -webkit-appearance: none; height: 32px; padding: 0 11px; border: 1.5px solid var(--ink-22); border-radius: 999px; background: var(--paper); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ps-btn:hover { border-color: var(--ink-45); }
+.ps-why { border-color: transparent; background: var(--ink); color: var(--paper); }
+.ps-btn.is-text { border-color: transparent; background: transparent; color: var(--ink-45); cursor: default; }
+.l-persona .cf { margin-top: 14px; padding-top: 10px; }
+/* 分享图里自选带上的依据：只留文字 */
+.l-persona .ps-evs { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.l-persona .ps-ev { padding: 8px 12px; border-radius: 12px; background: var(--ink-06); font-size: 12.5px; line-height: 1.4; color: var(--ink-70); }
+/* 按键帽：机械按压，松开复位 */
+.deck .card .ps-art, .deck .card .ps-shadow { transition: transform .5s var(--spring, cubic-bezier(.34,1.3,.64,1)), opacity .3s; }
+.deck .card .ps-unit.is-pressed { transform: none; box-shadow: none; }
+.deck .card .ps-unit.is-pressed .ps-art { transform: translateY(8px) scale(.982); transition-duration: .06s; }
+.deck .card .ps-unit.is-pressed .ps-shadow { transform: scale(.9, .8); opacity: .75; transition-duration: .06s; }
+@media (hover: hover) { .deck .card .ps-unit[data-dent]:hover .ps-art { transform: translateY(-3px); } .deck .card .ps-unit.is-pressed:hover .ps-art { transform: translateY(8px) scale(.982); } }
+
+/* 人格揭晓和关联页进场：进场挂上之后元素平时是透明的（.m-in），所以每个关键帧都把终点写明 */
+@keyframes psRise { /* 键帽从纸面浮起、轻微旋转、落下回弹。起点就是它平时的样子，连接物交还得上 */
+  0% { opacity: 1; translate: 0 0; scale: 1; rotate: var(--ar, 0deg); }
+  36% { opacity: 1; translate: 0 -54px; scale: 1.07; rotate: calc(var(--ar, 0deg) + 5deg); }
+  60% { opacity: 1; translate: 0 5px; scale: .98; rotate: calc(var(--ar, 0deg) - 1.5deg); }
+  76% { opacity: 1; translate: 0 -13px; scale: 1.012; rotate: var(--ar, 0deg); }
+  100% { opacity: 1; translate: 0 0; scale: 1; rotate: var(--ar, 0deg); } }
+@keyframes psShadow { /* 阴影跟着高度变：抬得越高越大越淡，落地收紧 */
+  0% { opacity: 1; scale: 1; }
+  36% { opacity: .45; scale: 1.28; }
+  60% { opacity: .8; scale: .9; }
+  76% { opacity: .6; scale: 1.05; }
+  100% { opacity: 1; scale: 1; } }
+@keyframes psFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes psText { from { opacity: 0; translate: 0 14px; } to { opacity: 1; translate: 0 0; } }
+@keyframes lkL { 0% { opacity: 0; translate: -70px 0; rotate: -4deg; } 100% { opacity: 1; translate: 0 0; rotate: 0deg; } }
+@keyframes lkR { 0% { opacity: 0; translate: 70px 0; rotate: 4deg; } 100% { opacity: 1; translate: 0 0; rotate: 0deg; } }
+@keyframes lkDrop { /* 两个来源合拢之后，对得上的那一样落到结论里 */
+  0% { opacity: 0; translate: 0 -22px; scale: 1.3; }
+  55% { opacity: 1; translate: 0 4px; scale: .96; }
+  100% { opacity: 1; translate: 0 0; scale: 1; } }

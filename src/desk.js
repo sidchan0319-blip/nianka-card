@@ -2,11 +2,12 @@
 // 右侧窄栏竖排三个入口。做完一次之后回到这里，桌面换成这个人确认过的素材缩略图，有证据的跨 App 记录之间用细红线连起来。
 // 新年感只靠两样东西：年份，和寄给来年的落款。
 import { state, setState, yearOf } from "./store.js";
-import { actions } from "./router.js";
+import { actions, go } from "./router.js";
 import { h } from "./util.js";
 import { icon, sheet, button, lightbox, maskStyle } from "./ui.js";
 import { findLinks } from "./qa.js";
-import { loadProfiles } from "./profile.js";
+import { loadProfiles, exportArchive, validateArchive, importProfile } from "./profile.js";
+import { resumeView, restoreProgress, resetProgress } from "./flow.js";
 
 const PHOTOS = ["p-erhai.jpg", "p-run.jpg", "p-tokyo.jpg"];
 const clip = (style, n = "") => h("i", { class: `dk-clip${n}`, style, "aria-hidden": "true" });
@@ -129,17 +130,78 @@ function propsMine(desk) {
 }
 const short = (c) => String(c || "").split(/[·•]/).filter(Boolean).pop() || "";
 
+// 历年档案：每一年存了什么、和上一年比键帽换没换；能导出带版本号的档案文件，也能导回（校验过了、同年覆盖要本人点头）
 function archives() {
   const years = loadProfiles().years;
   const list = Object.keys(years).map(Number).sort((a, b) => b - a);
+  const rows = h("ul", { class: "dk-years" });
+  const status = h("p", { class: "fine", role: "status" });
+  const file = h("input", { type: "file", accept: "application/json,.json", hidden: "", onchange: async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    let raw;
+    try {
+      raw = JSON.parse(await f.text());
+    } catch {
+      status.textContent = "这个文件读不出来，不是一份档案。";
+      return;
+    }
+    const v = validateArchive(raw);
+    if (!v.ok) return (status.textContent = `没有导入：${v.why}。`);
+    if (v.overwrite && !(await ask({ title: `${v.profile.year} 年已经有档案`, body: "导入会覆盖这一年的档案（人格、偏好和来年推荐都会换成文件里的）。别的年份不受影响。", ok: "覆盖这一年" }))) return (status.textContent = "没有导入，原来的档案还在。");
+    if (!importProfile(v.profile)) return (status.textContent = "浏览器没有让保存，档案没有写进去。");
+    status.textContent = `${v.profile.year} 年的档案已经导入。`;
+    s.close();
+    go("home", { keepScroll: true });
+  } });
   let s;
+  const draw = () => {
+    rows.replaceChildren(
+      ...list.map((y, i) => {
+        const p = years[y], before = list[i + 1] ? years[list[i + 1]] : null;
+        const key = p?.persona?.title ? `${p.persona.title} · ${keyName(p.persona.code)}` : "";
+        // 键帽的对照只看两年都有、且口径一致
+        const cmp = key && before?.persona?.title ? (before.metrics && before.metrics !== p.metrics ? "" : before.persona.code === p.persona.code ? `和 ${before.year} 年一样` : `${before.year} 年是 ${before.persona.title}`) : "";
+        return h(
+          "li", null,
+          h("b", { text: `${y} 年` }),
+          h("span", { text: p?.oneLine || "" }),
+          key ? h("span", { class: "dk-key", text: `${key}${p.persona.tentative ? "（暂定）" : ""}${cmp ? `，${cmp}` : ""}` }) : null,
+          h("small", { text: `${(p?.prefs || []).length} 条偏好 · ${(p?.dimensions || []).length} 个倾向${(p?.fortune || []).length ? ` · 来年推荐 ${(p?.fortune || []).length} 项` : ""}` }),
+          h("button", { type: "button", class: "btn btn-ghost btn-sm", onclick: () => downloadArchive(y) }, icon("download", 14), h("span", { text: "导出这一年的档案" })),
+        );
+      }),
+    );
+  };
+  const downloadArchive = (y) => {
+    const text = exportArchive(y);
+    if (!text) return;
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const a = h("a", { href: url, download: `${y}年度档案.json` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+  draw();
   s = sheet({
     title: "历年档案",
-    subtitle: "画像只存在这台设备的浏览器里，换设备或清空缓存就没了。",
-    body: list.length
-      ? h("ul", { class: "dk-years" }, ...list.map((y) => h("li", null, h("b", { text: `${y} 年` }), h("span", { text: years[y]?.oneLine || "" }), h("small", { text: `${(years[y]?.traits || []).length} 条偏好 · ${(years[y]?.dimensions || []).length} 个倾向` }))))
-      : h("p", { class: "sheet-text", text: "还没有档案。做完一次贺卡，这一年的画像就会存进来；明年再来，可以和今年对照。" }),
+    subtitle: "档案只存在这台设备的浏览器里。换设备时用「导出档案」，不要靠分享图。",
+    className: "sheet-archive",
+    body: h("div", null, list.length ? rows : h("p", { class: "sheet-text", text: "还没有档案。做完一次贺卡，这一年的键帽人格、偏好和来年推荐就会存进来；明年再来，可以和今年对照。" }),
+      h("div", { class: "dk-arch-foot" }, h("button", { type: "button", class: "btn btn-ghost", onclick: () => file.click() }, icon("up", 16), h("span", { text: "导入档案文件" })), file, status),
+      h("p", { class: "fine", text: "档案文件带版本号，导入前会校验；同一年的档案只在口径一致时互相比较。" })),
     actions: [button("知道了", { onClick: () => s.close() })],
+  });
+}
+const keyName = (code) => String(code || "").split("+").join(" + ");
+function ask({ title, body, ok }) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (v) => (settled || (settled = true, resolve(v)));
+    // 两层面板叠着：这一层关了，底下那层还在
+    const m = sheet({ title, body: h("p", { class: "sheet-text", text: body }), actions: [button("先不了", { onClick: () => (done(false), m.close()) }), button(ok, { variant: "primary", onClick: () => (done(true), m.close()) })], onClose: () => done(false) });
   });
 }
 
@@ -159,7 +221,7 @@ export function mountDesk() {
   const demo = mode !== "ok" && mode !== "none";
   const note =
     mine
-      ? h("p", { class: "fine mode-note is-demo", role: "note" }, icon("image", 15), "桌面上是一套示例素材，人物和数字都是虚构的。")
+      ? h("p", { class: "fine mode-note is-demo", role: "note" }, icon("image", 15), state.stash ? "桌面上是一套虚构的示例。你自己的进度收着，点「回到我的记录」就能接着做。" : "桌面上是一套示例素材，人物和数字都是虚构的。")
       : state.analysis
         ? h("p", { class: "fine", text: "桌面上是你确认过的素材。点一条红线，能看它是怎么对上的。" })
         : mode === "ok"
@@ -170,15 +232,21 @@ export function mountDesk() {
               ? h("p", { class: "fine mode-note is-demo", role: "note" }, icon("warn", 15), "AI 的额度暂时用完了，稍后会自动恢复。先用内置示例走一遍完整流程。")
               : h("p", { class: "fine mode-note is-demo", role: "note" }, icon("image", 15), "当前是演示模式：先用内置示例走一遍完整流程。接上智谱 GLM 接口后，就能识别你自己的截图和照片。");
 
+  // 回首页时进度留着：有进度就先给「继续」，清空另行确认。看示例前收起的进度也能回到这里
+  const stash = Boolean(state.stash);
+  const progress = Boolean(state.images.length || state.analysis || state.plan);
   const items = [
-    ["上传我的记录", () => actions.pick?.(), !demo],
-    ["看示例", () => actions.sample?.(), demo],
+    ...(stash ? [["回到我的记录", () => { restoreProgress(); go(resumeView(), { keepScroll: true }); }, true]] : []),
+    ...(progress ? [["继续做我的贺卡", () => go(resumeView(), { keepScroll: true }), !stash]] : []),
+    ["上传我的记录", () => actions.pick?.(), !(demo || progress)],
+    ["看示例", () => actions.sample?.(), demo && !progress && !stash],
     ["历年档案", archives, false],
   ];
+  const clear = progress || stash ? h("button", { type: "button", class: "dk-clear", onclick: async () => { if (await ask({ title: "清空这次的进度？", body: "图片、识别结果、贺卡和收起的进度都会清掉，历年档案不受影响。", ok: "清空" })) { resetProgress(); go("home", { keepScroll: true }); } } }, "清空进度") : null;
   // 右侧窄栏：竖排。悬停或聚焦时一条细红线划过，文字点亮
-  const menu = h("nav", { class: "desk-menu", "aria-label": "开始" }, ...items.map(([t, fn, primary]) => h("button", { type: "button", class: `dk-link${primary ? " primary" : ""}`, onclick: fn }, h("i", { class: "dk-rule", "aria-hidden": "true" }), h("span", { text: t }))));
+  const menu = h("nav", { class: "desk-menu", "aria-label": "开始" }, ...items.map(([t, fn, primary]) => h("button", { type: "button", class: `dk-link${primary ? " primary" : ""}`, onclick: fn }, h("i", { class: "dk-rule", "aria-hidden": "true" }), h("span", { text: t }))), clear ? h("button", { type: "button", class: "dk-link dk-clear", onclick: clear.onclick }, h("i", { class: "dk-rule", "aria-hidden": "true" }), h("span", { text: "清空进度" })) : null);
   // 手机上竖排菜单藏起来，改成桌面下面的按钮
-  const actions2 = h("div", { class: "desk-actions" }, ...items.map(([t, fn, primary]) => h("button", { type: "button", class: `btn ${primary ? "btn-primary" : "btn-ghost"}`, onclick: fn }, h("span", { text: t }))));
+  const actions2 = h("div", { class: "desk-actions" }, ...items.map(([t, fn, primary]) => h("button", { type: "button", class: `btn ${primary ? "btn-primary" : "btn-ghost"}`, onclick: fn }, h("span", { text: t }))), clear);
   // 手机：桌面在上，操作区在下（窄屏时竖排菜单藏起来，改用下面的按钮）
   const el = h(
     "div",

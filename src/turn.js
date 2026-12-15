@@ -251,7 +251,15 @@ export function mountTurn({ deck, pages, end, specs, chapters, chapterOf, shell,
         const same = (x, y) => x.some((v) => y.includes(v));
         const imgs = (c) => hls.filter((x) => (c.source || []).includes(x?.id)).flatMap((x) => x?.sourceImages || []);
         const sa = specs[lo], sb = specs[hi];
-        if (A.label && B.label && (same(sa.source || [], sb.source || []) || same(imgs(sa), imgs(sb)))) ps = { kind: "label", a: A.label, b: B.label };
+        // 人格卡：上一页的类别标签飞过来，落到键帽上，键帽再从纸面浮起（落点量的是键帽平时的样子，和进场起点一样，交接才对得上）
+        const art = sb.layout === "persona" ? B.card.querySelector(".ps-art") : null;
+        if (art && A.label && (same(sa.source || [], sb.source || []) || same(imgs(sa), imgs(sb)))) {
+          const was = B.t;
+          run(B, 1);
+          const bx = box(art, B.card, origin);
+          ps = { kind: "art", a: A.label, b: { ...bx, op: 1, pad: 0, cw: bx.w } };
+          run(B, was < 0 ? 0 : was);
+        } else if (A.label && B.label && (same(sa.source || [], sb.source || []) || same(imgs(sa), imgs(sb)))) ps = { kind: "label", a: A.label, b: B.label };
       }
     }
     passages.set(key, ps);
@@ -288,6 +296,7 @@ export function mountTurn({ deck, pages, end, specs, chapters, chapterOf, shell,
       pr.gb = ghost(ps.b, B, pr.kind === "photo");
       pr.shA = h("i", { class: "tg-sh" });
       pr.shB = h("i", { class: "tg-sh" });
+      if (ps.kind === "art") pr.gb.node.style.rotate = getComputedStyle(ps.b.el).rotate;
       if (ps.kind === "label") {
         // 飞在半空时底下垫一张和卡片同色的纸：深色的字飞过深蓝的星空也看得清，是一枚纸签在飞
         const ca = paperOf(A.card), cb = paperOf(B.card);
@@ -298,7 +307,7 @@ export function mountTurn({ deck, pages, end, specs, chapters, chapterOf, shell,
       pr.shA.style.boxShadow = ps.a.shadow;
       pr.shB.style.boxShadow = ps.b.shadow;
       pr.clip = h("div", { class: "tg-clip" }, pr.ga.node, pr.gb.node);
-      if (ps.kind === "label") {
+      if (ps.kind === "label" || ps.kind === "art") {
         // 标签的替身从盒子左上角摆起，缩放以看得见的那一截的中心为轴（替身按原尺寸排版，所以坐标都除以卡片的缩放）
         for (const [g, b] of [[pr.ga, ps.a], [pr.gb, ps.b]]) {
           g.node.style.left = "0";
@@ -413,12 +422,15 @@ export function mountTurn({ deck, pages, end, specs, chapters, chapterOf, shell,
       if (r.meta) r.meta.style.opacity = "";
     }
   }
+  const isPersona = (r) => Boolean(r.card?.classList.contains("l-persona"));
   function pair(A, B, p) {
     if (!curPair || curPair.lo !== A.i) {
       if (curPair) teardown();
       curPair = makePair(A, B);
     }
     const pr = curPair, ax = axis;
+    const forward = B.i === A.i + 1; // 往前翻：新卡在旧卡的后面
+    if (isPersona(A)) A.revealed = false; // 离开人格卡：下次从证据那边翻过来，再揭晓一次
     A.pg.style.zIndex = pr.behind ? "4" : "2";
     B.pg.style.zIndex = "1";
     if (revealFor === A) {
@@ -448,13 +460,22 @@ export function mountTurn({ deck, pages, end, specs, chapters, chapterOf, shell,
     } else if (r < 0.006) {
       B.pg.style.removeProperty("--shade");
       B.inner.style.transform = "";
-      run(B, 1);
+      // 人格卡从证据那边翻过来：落位之后单独演一段揭晓（键帽浮起、落下回弹，称号和短评顺势出来）。从签卡那边回来不重演
+      if (isPersona(B) && forward) {
+        if (!B.revealed) {
+          B.revealed = true;
+          run(B, 0);
+          reveal(B, clamp(B.span + 250, 900, 1600));
+        }
+      } else run(B, 1);
     } else {
       B.pg.style.setProperty("--shade", (0.24 * r).toFixed(3));
       // 竖向：新卡原地不动，只是暗着，旧卡翻开多少它亮多少（不挪也不缩：一挪，刚起步那一帧它的边会从旧卡底下探出来；
       // 一缩，里面的照片要按新比例重新栅格化，落位之后会突然变清晰）。横向换章：从旁边滑进来
       B.inner.style.transform = ax === "y" ? "" : `translateX(${(r * 30).toFixed(2)}%) rotate(${(r * 3).toFixed(2)}deg)`;
-      run(B, clamp((p - 0.3) / 0.7));
+      // 人格卡往前翻时停在进场的起点上：键帽平放在纸上等着接连接物，揭晓留到落位以后
+      if (isPersona(B) && forward) run(B, 0);
+      else if (!isPersona(B)) run(B, clamp((p - 0.3) / 0.7));
     }
     if (A.meta) A.meta.style.opacity = (1 - clamp(p / 0.4)).toFixed(3);
     if (B.meta) B.meta.style.opacity = r < 0.006 ? "" : clamp((p - 0.45) / 0.55).toFixed(3);
@@ -647,18 +668,29 @@ export function mountTurn({ deck, pages, end, specs, chapters, chapterOf, shell,
     cancelAnimationFrame(revealRaf);
     revealRaf = 0;
     revealFor = null;
+    revealSkip?.();
+    revealSkip = null;
   }
+  let revealSkip = null;
   function reveal(r, ms) {
     cancelReveal();
     if (still || r.end) return run(r, 1);
     revealFor = r;
     const t0 = performance.now();
     run(r, 0);
+    // 揭晓可以跳过：落位之后手一碰就直接是终态
+    const skip = () => cancelReveal() || run(r, 1);
+    deck.addEventListener("pointerdown", skip, { capture: true, once: true });
+    revealSkip = () => deck.removeEventListener("pointerdown", skip, { capture: true });
     const tk = (now) => {
       const t = clamp((now - t0) / ms);
       run(r, easeOut(t));
       revealRaf = t < 1 ? requestAnimationFrame(tk) : 0;
-      if (t >= 1) revealFor = null;
+      if (t >= 1) {
+        revealFor = null;
+        revealSkip?.();
+        revealSkip = null;
+      }
     };
     revealRaf = requestAnimationFrame(tk);
   }
@@ -706,6 +738,12 @@ export function mountTurn({ deck, pages, end, specs, chapters, chapterOf, shell,
       if (!t) return;
       if (whole()) axis = "x";
       glide(t.first);
+    },
+    // 重播某一页的进场（人格卡的「重播揭晓」）
+    replay(i) {
+      const r = recs[i];
+      if (!r || r.end) return;
+      reveal(r, clamp(r.span + 250, 900, 1600));
     },
     // 打开之后：备好相邻的页，把这一页的进场演一遍
     begin() {

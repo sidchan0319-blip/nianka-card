@@ -1,6 +1,7 @@
 // 跨 App 个人画像：先从这次确认过的亮点里读出几条偏好（反复听谁、绕回去哪本、偏爱什么字眼……），再归纳出几个倾向，逐年存在这台设备的浏览器里。
 // 每个维度、每条判断都回到具体的亮点；数值是归纳出来的倾向度，不是平台给的原始数据。
 import { state } from "./store.js";
+import { buildPersona } from "./keycap.js";
 
 export const YEAR = 2026; // 示例素材的年份；真实总结的年份由本人选（state.year），没选就是今年
 const KEY = "nianka.profile.v1";
@@ -329,7 +330,8 @@ export function buildProfile() {
     : [...new Set([...said.slice(0, 3), ...catDims.map((d) => d.label).filter((l) => l !== "其他")])].slice(0, 5);
 
   const prev = previousProfile(year);
-  const growth = prev
+  // 只和口径一致的年份比：同一版算法（metrics 相同）才算数，老档案没有这个标记就不比
+  const growth = prev && prev.metrics === METRICS
     ? dimensions.map((d) => {
         const o = (prev.dimensions || []).find((x) => x?.key === d.key);
         if (!o || !Number.isFinite(o.value)) return { key: d.key, delta: null, text: `${prev.year} 年还没有这一项` };
@@ -340,7 +342,75 @@ export function buildProfile() {
 
   // 画像里只留判断本身；tags、pref 这些给签卡用的字段不存
   const traits = byPri.slice().sort((x, y) => y.strength - x.strength).map(({ key, label, statement, evidence, strength }) => ({ key, label, statement, evidence, strength }));
-  return { schema: 1, year, generatedAt: new Date().toISOString(), seed: state.seed || 0, oneLine, keywords, dimensions, traits, growth };
+  // 留给明年的档案：键帽人格、偏好、来年三签和依据摘要，明年可以对照
+  const p = (state.plan?.cards || []).find((c) => c.layout === "persona")?.persona || buildPersona(a, state.questions || [], state.answers || {});
+  const f = (state.plan?.cards || []).find((c) => c.layout === "fortune");
+  const persona = p
+    ? { code: p.code, tier: p.tier, tierName: p.tierName, title: p.title, blurb: clip(p.blurb, 60), tentative: Boolean(p.tentative), keys: p.keys || [], evidence: (p.evidence || []).slice(0, 2).map((e) => clip(e.answer ? `你选了「${e.answer}」` : e.text, 60)) }
+    : null;
+  const fortune = ((f && f.groups) || []).map((g) => g.candidates?.[g.current]).filter(Boolean).map((c) => ({ kind: clip(c.title, 40), creator: clip(c.creator || "", 40), explore: Boolean(c.explore) }));
+  return { schema: 2, metrics: METRICS, year, generatedAt: new Date().toISOString(), seed: state.seed || 0, oneLine, keywords, dimensions, traits, growth,
+    persona, prefs: byPri.slice(0, 5).map(({ key, label }) => ({ key, label })), fortune, next: state.answers?.q_next || "" };
+}
+export const METRICS = "v2"; // 倾向值的算法口径：改了算法就换一个，历年对照只在同口径之间做
+
+// ---------- 档案文件：导出、校验、导入 ----------
+// 分享图只是图片，不能拿来恢复；换设备靠这个带版本号的档案文件
+export const ARCHIVE_FORMAT = "nianka-archive";
+export const ARCHIVE_VERSION = 2;
+const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+// 校验并只留下认识的字段：任何一项不对都说明原因，不写入
+export function validateArchive(raw) {
+  const bad = (why) => ({ ok: false, why });
+  if (!raw || typeof raw !== "object") return bad("不是一份档案文件");
+  if (raw.format !== ARCHIVE_FORMAT) return bad("这不是「年度贺卡」的档案文件");
+  if (!Number.isInteger(raw.version) || raw.version < 1 || raw.version > ARCHIVE_VERSION) return bad(`档案版本不对（只认 1 到 ${ARCHIVE_VERSION}）`);
+  const p = raw.profile;
+  if (!p || typeof p !== "object") return bad("档案里没有画像");
+  const year = Number(raw.year ?? p.year);
+  if (!Number.isInteger(year) || year < 1900 || year > 2200) return bad("档案里的年份不对");
+  if (!Array.isArray(p.dimensions) || !p.dimensions.length) return bad("档案里没有倾向数据");
+  if (!p.dimensions.every((d) => d && typeof d.key === "string" && Number.isFinite(Number(d.value)))) return bad("倾向数据的格式不对");
+  if (typeof p.oneLine !== "string") return bad("档案里没有一句话画像");
+  const profile = {
+    schema: Number(p.schema) || 1,
+    metrics: str(p.metrics, 8),
+    year,
+    generatedAt: str(p.generatedAt, 40),
+    seed: Number(p.seed) || 0,
+    oneLine: str(p.oneLine, 200),
+    keywords: (Array.isArray(p.keywords) ? p.keywords : []).filter((k) => typeof k === "string").slice(0, 8).map((k) => k.slice(0, 30)),
+    dimensions: p.dimensions.slice(0, 12).map((d) => ({ key: str(d.key, 40), label: str(d.label, 30), value: Math.max(0, Math.min(100, Math.round(Number(d.value)))), evidence: (Array.isArray(d.evidence) ? d.evidence : []).filter((x) => typeof x === "string").slice(0, 12).map((x) => x.slice(0, 20)), note: str(d.note, 60) })),
+    traits: (Array.isArray(p.traits) ? p.traits : []).filter((t) => t && typeof t === "object").slice(0, 8).map((t) => ({ key: str(t.key, 20), label: str(t.label, 30), statement: str(t.statement, 120), evidence: (Array.isArray(t.evidence) ? t.evidence : []).filter((x) => typeof x === "string").slice(0, 12).map((x) => x.slice(0, 20)), strength: Number(t.strength) || 0 })),
+    growth: [],
+    persona: p.persona && typeof p.persona === "object" ? { code: str(p.persona.code, 20), tier: str(p.persona.tier, 12), tierName: str(p.persona.tierName, 12), title: str(p.persona.title, 30), blurb: str(p.persona.blurb, 80), tentative: Boolean(p.persona.tentative), keys: (Array.isArray(p.persona.keys) ? p.persona.keys : []).filter((k) => typeof k === "string").slice(0, 2).map((k) => k.slice(0, 12)), evidence: (Array.isArray(p.persona.evidence) ? p.persona.evidence : []).filter((x) => typeof x === "string").slice(0, 2).map((x) => x.slice(0, 80)) } : null,
+    prefs: (Array.isArray(p.prefs) ? p.prefs : []).filter((t) => t && typeof t === "object").slice(0, 8).map((t) => ({ key: str(t.key, 20), label: str(t.label, 30) })),
+    fortune: (Array.isArray(p.fortune) ? p.fortune : []).filter((x) => x && typeof x === "object").slice(0, 6).map((x) => ({ kind: str(x.kind, 40), creator: str(x.creator, 40), explore: Boolean(x.explore) })),
+    next: str(p.next, 20),
+  };
+  return { ok: true, profile, overwrite: Boolean(loadProfiles().years[year]) };
+}
+export function importProfile(profile) {
+  try {
+    const store = loadProfiles();
+    store.years[profile.year] = profile;
+    localStorage.setItem(KEY, JSON.stringify({ years: store.years }));
+    return true;
+  } catch (e) {
+    console.warn(e);
+    return false;
+  }
+}
+export function exportArchive(year) {
+  const profile = loadProfiles().years[year];
+  if (!profile) return null;
+  return JSON.stringify({ format: ARCHIVE_FORMAT, version: ARCHIVE_VERSION, year, exportedAt: new Date().toISOString(), profile }, null, 2);
+}
+// 图鉴里本人拿到过的键位：历年档案里的，加上今年这一颗
+export function obtainedCodes(current) {
+  const set = new Set(Object.values(loadProfiles().years).map((p) => p?.persona?.code).filter(Boolean));
+  if (current) set.add(current);
+  return set;
 }
 
 // ---------- 本地逐年累积 ----------

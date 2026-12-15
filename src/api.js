@@ -1,5 +1,5 @@
 // 与后端通信。两个长任务都用「流式事件」回传真实进度：服务端每做完一步就推一条，界面只照实显示。
-import { state, yearOf } from "./store.js";
+import { state, yearOf, noteText } from "./store.js";
 
 export class ApiError extends Error {
   constructor(message, code = "", extra = {}) {
@@ -107,8 +107,9 @@ export function analyze({ onEvent, signal } = {}) {
   return stream(
     "api/analyze",
     {
-      note: state.note,
-      images: state.images.map((im, index) => ({ index, id: im.id, name: im.name, sample: im.sample ? im.name : undefined, dataUrl: im.dataUrl })),
+      note: noteText(),
+      // 重复的截图不再上传识别（序号还是它在素材里的位置，认出来的结果才对得上）
+      images: state.images.map((im, index) => (im.dupOf != null ? null : { index, id: im.id, name: im.name, sample: im.sample ? im.name : undefined, dataUrl: im.dataUrl })).filter(Boolean),
     },
     onEvent,
     signal,
@@ -140,7 +141,7 @@ export function design({ onEvent, signal, scope, card, variant } = {}) {
   return stream(
     "api/design",
     {
-      note: state.note,
+      note: noteText(),
       scope: scope || "all",
       cardId: card?.id,
       variant,

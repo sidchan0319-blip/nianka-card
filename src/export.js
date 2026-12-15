@@ -51,8 +51,8 @@ export function elementCanvas(el, scale = 2, prepare = null) {
 }
 
 // 单张贺卡 -> Blob。3:4 输出 1440×1920，9:16 输出 1080×1920。
-// scale：另指定倍数（分享图要 1080×1440 时传 2.25）；share：分享图里不带来源和按钮
-export function cardBlob(spec, { type = "png", ratio = state.ratio, page, total, scale, share = false } = {}) {
+// scale：另指定倍数（分享图要 1080×1440 时传 2.25）；share：分享图里不带来源和按钮；evidence：人格卡的分享图里带不带两条依据（本人自选，默认不带）
+export function cardBlob(spec, { type = "png", ratio = state.ratio, page, total, scale, share = false, evidence = false } = {}) {
   const jpeg = type === "jpeg";
   return withRendered(spec, ratio, (el) =>
     domToBlob(el, {
@@ -61,7 +61,7 @@ export function cardBlob(spec, { type = "png", ratio = state.ratio, page, total,
       scale: scale || scaleOf(ratio),
       backgroundColor: jpeg ? getComputedStyle(el).backgroundColor : null, // PNG 保留透明圆角，JPEG 需要实色
       maximumCanvasSize: 16384,
-    }), { page, total, share });
+    }), { page, total, share, evidence });
 }
 
 export function cardCanvas(spec, ratio, scale = 2, pageCtx = {}) {
@@ -153,8 +153,8 @@ export async function shareBlob(blob, name, { title = `给自己的 ${yearOf()} 
 
 // ---------- 导出面板 ----------
 // 年度人格卡的分享图：固定 1080×1440（3:4 画到 2.25 倍），依据只留文字
-export async function shareCard(spec, { page, total, filename, title } = {}) {
-  const blob = await cardBlob(spec, { ratio: "3:4", scale: 2.25, page, total, share: true });
+export async function shareCard(spec, { page, total, filename, title, evidence = false } = {}) {
+  const blob = await cardBlob(spec, { ratio: "3:4", scale: 2.25, page, total, share: true, evidence });
   await shareBlob(blob, filename || `${fileStem(0)}-人格.png`, { title: title || `我的 ${yearOf()} 年度人格` });
 }
 

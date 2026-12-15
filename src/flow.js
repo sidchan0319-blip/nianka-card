@@ -1,16 +1,43 @@
-// 流程页：素材整理 -> 分析进度 -> 确认亮点。真实的识别与设计请求也从这里发起。
-import { state, setState, subscribe, yearOf } from "./store.js";
+// 流程页：素材整理 -> 分析进度 -> 确认亮点 -> 一次一题的问答。真实的识别与设计请求也从这里发起。
+import { state, setState, subscribe, yearOf, noteText } from "./store.js";
 import { go, show, actions } from "./router.js";
 import { h, sleep, deepClone } from "./util.js";
 import { button, icon, toast, sheet, lightbox, maskStyle } from "./ui.js";
 import { addFiles, loadSample, removeImage, ImageError } from "./upload.js";
 import { analyze, design, ApiError } from "./api.js";
 import { SAMPLE_IMAGES, SAMPLE_NOTE, DEMO_ANALYSIS, DEMO_RECOGNITION, DEMO_PLAN } from "../shared/demo-data.js";
+import { norm } from "../shared/catalog.js";
 import { buildFortune, freshSeed } from "./fortune.js";
 import { writeProfile } from "./profile.js";
-import { buildQuestions, buildPersona } from "./qa.js";
+import { buildQuestions } from "./qa.js";
+import { buildPersona } from "./keycap.js";
+import { buildOverview, buildLink, findConflicts, paperOf, fromNote } from "./discovery.js";
 
 const demo = () => state.status?.ai !== "ok";
+
+// ---------- 进度：回首页、继续、清空、看示例时收起来 ----------
+const PROGRESS = ["images", "note", "extra", "year", "analysis", "plan", "questions", "answers", "seed", "entered", "linkNotes", "exported", "qAt"];
+const hasProgress = () => Boolean(state.images.length || state.analysis || state.plan);
+const isReal = () => Boolean(state.images.some((i) => !i.sample) || (state.analysis && !state.analysis.demo) || (state.plan && !state.plan.demo));
+// 继续做：已经做成贺卡的回到贺卡，认完的回到问答，否则回到素材
+export function resumeView() {
+  return state.plan ? "viewer" : state.analysis ? "questions" : "collect";
+}
+function stashProgress() {
+  const s = {};
+  for (const k of PROGRESS) s[k] = state[k];
+  state.stash = s;
+}
+export function restoreProgress() {
+  if (!state.stash) return false;
+  const s = state.stash;
+  state.stash = null;
+  setState(s);
+  return true;
+}
+export function resetProgress() {
+  setState({ images: [], note: "", extra: {}, analysis: null, plan: null, questions: [], answers: {}, linkNotes: {}, stash: null, seed: 0, entered: false, exported: false, qAt: 0 });
+}
 
 // 加图片的统一入口：成功就进素材页，失败只提示不跳转
 export async function intake(fn) {
@@ -44,7 +71,8 @@ function confirmSheet({ title, body, ok, cancel = "先不了" }) {
 }
 
 // ---------- 示例 ----------
-// 示例即时打开：不走识别和设计，直接用内置的结果，和当时演示模式返回的一模一样；全程标「示例」，不写进本人的历年档案
+// 示例即时打开：不走识别和设计，直接用内置的结果；全程标「示例」，不写进本人的历年档案。
+// 本人手上有进度时先收起来（state.stash），书桌上能回到自己的记录
 function demoAnalysis() {
   const data = deepClone({ ...DEMO_ANALYSIS, items: DEMO_RECOGNITION, demo: true });
   for (const x of data.highlights || []) x.include = true;
@@ -58,8 +86,9 @@ function demoAnalysis() {
 
 export async function startSample() {
   if (state.busy) return;
-  if (state.images.some((i) => !i.sample) && !(await confirmSheet({ title: "换成示例素材？", body: "你现在上传的图片会被示例替换掉。", ok: "换成示例" }))) return;
-  setState({ busy: true, images: [], analysis: null, plan: null, note: SAMPLE_NOTE, exported: false });
+  if (isReal() && !(await confirmSheet({ title: "先看一套示例？", body: "你现在的进度会先收起来，看完示例可以从书桌回到自己的记录。示例是虚构的，不会写进你的历年档案。", ok: "看示例" }))) return;
+  if (isReal()) stashProgress();
+  setState({ busy: true, images: [], analysis: null, plan: null, note: SAMPLE_NOTE, extra: {}, exported: false, questions: [], answers: {}, linkNotes: {}, seed: freshSeed(), entered: false, year: 2026 });
   try {
     await loadSample(SAMPLE_IMAGES);
   } catch (e) {
@@ -67,8 +96,9 @@ export async function startSample() {
     return toast("示例素材没有加载出来，刷新页面再试一次", { type: "error" });
   }
   const data = demoAnalysis();
-  setState({ analysis: data, year: 2026, questions: buildQuestions(data), answers: {}, seed: freshSeed(), entered: false, busy: false });
-  go("questions");
+  // 示例也先给可核对的记录摘要，允许直接继续
+  setState({ analysis: data, busy: false });
+  go("highlights");
 }
 
 // 这份总结是哪一年：默认今年，可以往前选。卡片上的年份、档案存哪一年、和哪一年对照，都跟着它
@@ -79,6 +109,27 @@ function yearField() {
   return h("label", { class: "field field-year" }, h("span", { class: "field-label" }, "这份总结是哪一年"), sel, h("span", { class: "field-hint", text: "卡片上的年份和落款跟着它；画像存进这一年的档案，明年可以对照。" }));
 }
 
+// 几项只有本人知道的数：项目、视频、差旅、城市。和补充的一段话一起发给识别
+const EXTRA = [
+  ["projects", "做了几个项目", "个"],
+  ["videos", "拍了几条视频", "条"],
+  ["trips", "出差几次", "次"],
+  ["cities", "去了哪些城市", "城市名，用顿号隔开"],
+];
+function extraField() {
+  const box = h("div", { class: "extra-grid" });
+  const draw = () => {
+    box.replaceChildren(
+      ...EXTRA.map(([k, label, ph]) => {
+        const el = h("input", { class: "in", type: k === "cities" ? "text" : "number", min: "0", max: "9999", inputmode: k === "cities" ? "text" : "numeric", placeholder: ph, "aria-label": label, value: state.extra?.[k] || "", oninput: (e) => (state.extra = { ...state.extra, [k]: e.target.value }) });
+        return h("label", { class: "extra-item" }, h("span", { text: label }), el);
+      }),
+    );
+  };
+  draw();
+  return h("div", { class: "field" }, h("span", { class: "field-label" }, "App 没记下来的几项数", h("em", { text: "选填" })), box);
+}
+
 // ---------- 第一步：素材 ----------
 export function mountCollect(opts = {}) {
   const isSample = state.images.length > 0 && state.images.every((i) => i.sample);
@@ -86,7 +137,7 @@ export function mountCollect(opts = {}) {
   const count = h("span", { class: "count" });
   const goBtn = button("交给 AI 整理", { variant: "primary", size: "lg", icon: "spark", onClick: submit });
   const note = h("textarea", { class: "note-input", rows: "3", maxlength: "300", placeholder: "比如：10 月在青岛跑了人生第一个半马。相册里那张湖是 4 月在大理拍的。", oninput: (e) => (state.note = e.target.value) });
-  note.value = state.note;
+  note.value = state.note || "";
   const growNote = () => {
     note.style.height = "auto";
     note.style.height = `${note.scrollHeight + 2}px`;
@@ -120,18 +171,20 @@ export function mountCollect(opts = {}) {
         note,
         h("span", { class: "field-hint", text: "App 没记下来的事写在这里，AI 会把它和你的截图放在一起看。" }),
       ),
+      extraField(),
       isSample ? null : yearField(),
       h(
         "ul",
         { class: "tips" },
         h("li", { text: "手机号、证件号、订单号会被自动打码。拿不准的，上传前先遮一下。" }),
+        h("li", { text: "重复的截图会自动跳过，只认一次。" }),
         h("li", { text: "图片只用于这一次识别，服务器不保存。" }),
       ),
     ),
     h(
       "div",
       { class: "sticky-bar" },
-      h("button", { class: "btn btn-ghost", type: "button", onclick: clearAll }, h("span", { text: state.images.length ? "清空" : "返回" })),
+      h("div", { class: "bar-left" }, h("button", { class: "btn btn-ghost", type: "button", onclick: () => go("home") }, icon("back", 16), h("span", { text: "回首页" })), state.images.length ? h("button", { class: "btn btn-ghost", type: "button", onclick: clearAll }, h("span", { text: "清空" })) : null),
       count,
       goBtn,
     ),
@@ -142,37 +195,38 @@ export function mountCollect(opts = {}) {
       ...state.images.map((im, i) =>
         h(
           "li",
-          { class: "thumb" },
+          { class: `thumb${im.dupOf != null ? " is-dup" : ""}` },
           h("img", { src: im.preview, alt: im.name, onclick: () => lightbox(im, { caption: im.name }) }),
           (im.mask || []).map((r) => h("span", { class: "thumb-mask", title: `已遮挡：${r.type}` , style: maskStyle(r) })),
-          im.dupOf != null ? h("span", { class: "thumb-tag", text: "重复" }) : null,
+          im.dupOf != null ? h("span", { class: "thumb-tag", text: "重复·跳过" }) : null,
           h("span", { class: "thumb-no", text: String(i + 1).padStart(2, "0") }),
           h("button", { class: "thumb-x", type: "button", "aria-label": `移除第 ${i + 1} 张`, onclick: () => removeImage(im.id) }, icon("close", 14)),
         ),
       ),
     );
-    const n = state.images.length;
-    count.textContent = n ? `${n} 张素材` : "还没有图片";
-    goBtn.disabled = n === 0 || state.busy;
-    goBtn.querySelector("span:last-child").textContent = n && state.images.every((x) => x.sample) && demo() ? "看这套示例贺卡" : "交给 AI 整理";
-    el.querySelector(".dropzone").classList.toggle("compact", n > 0);
-    el.querySelector(".sticky-bar .btn-ghost span:last-child").textContent = n ? "清空" : "返回";
+    const n = state.images.filter((x) => x.dupOf == null).length;
+    count.textContent = state.images.length ? `${state.images.length} 张素材${n !== state.images.length ? ` · ${state.images.length - n} 张重复` : ""}` : "还没有图片";
+    goBtn.disabled = !state.images.length || state.busy;
+    goBtn.querySelector("span:last-child").textContent = state.images.length && state.images.every((x) => x.sample) && demo() ? "看这套示例贺卡" : "交给 AI 整理";
+    el.querySelector(".dropzone").classList.toggle("compact", state.images.length > 0);
   }
   async function clearAll() {
-    if (!state.images.length) return go("home");
-    if (await confirmSheet({ title: "清空这些素材？", body: "图片只存在当前页面里，清空后需要重新上传。", ok: "清空" })) {
-      setState({ images: [], analysis: null, plan: null });
+    if (!state.images.length) return;
+    if (await confirmSheet({ title: "清空这些素材？", body: "图片只存在当前页面里，清空后需要重新上传。已经认出来的结果也会一起清掉。", ok: "清空" })) {
+      setState({ images: [], analysis: null, plan: null, questions: [], answers: {} });
       renderList();
     }
   }
   async function submit() {
-    if (!state.images.length) return toast("先加几张图片，截图或照片都可以");
+    if (!state.images.some((x) => x.dupOf == null)) return toast("这几张都是重复的，换一张试试");
     setState({ busy: true });
     try {
       const data = await runAnalyze();
-      // 先解除忙碌再跳页：亮点页的「做成贺卡」按这个状态决定能不能点
+      // 先解除忙碌再跳页：亮点页的按钮按这个状态决定能不能点
       setState({ busy: false });
-      if (data) go("highlights");
+      // 中途取消会停在这里：回素材页
+      if (!data) return go("collect");
+      go("highlights");
     } finally {
       setState({ busy: false });
     }
@@ -185,7 +239,7 @@ export function mountCollect(opts = {}) {
 }
 
 // ---------- 进度页：步骤照实显示，不用假进度 ----------
-function progressView({ title, steps, demoNote = "" }) {
+function progressView({ title, steps, demoNote = "", cancel = false }) {
   const label = h("p", { class: "ps-label", text: "准备中……" });
   const bar = h("i", { class: "ps-bar" });
   const rows = steps.map(([name]) => h("li", { class: "live-step" }, h("i", { class: "ls-dot" }), h("b", { text: name }), h("span", { class: "ls-detail" })));
@@ -199,6 +253,7 @@ function progressView({ title, steps, demoNote = "" }) {
       h("div", { class: "progress-stage" }, h("div", { class: "ps-cards", "aria-hidden": "true" }, h("div", { class: "sk sk2" }), h("div", { class: "sk sk1" }), h("div", { class: "sk sk0" }, h("i"), h("i"), h("b"), h("i"), h("i", { class: "short" }))), h("p", { class: "kicker center" }, title), label, h("div", { class: "ps-track" }, bar)),
       h("ol", { class: "live-steps" }, rows),
       demo() && demoNote ? h("p", { class: "inline-note", role: "note" }, icon("image", 16), h("span", { text: demoNote })) : null,
+      cancel ? h("p", { class: "center" }, h("button", { class: "btn btn-ghost", type: "button", onclick: () => window.dispatchEvent(new CustomEvent("flow:cancel")) }, "取消这次识别，回到素材")) : null,
       errBox,
     ),
   );
@@ -255,21 +310,24 @@ function progressView({ title, steps, demoNote = "" }) {
 
 const HINTS = ["正在整理你的旅行足迹……", "正在寻找你的年度主题曲……", "正在回顾你的运动轨迹……", "正在连接这一年的不同记忆……"];
 
-// 发起识别，返回整理好的亮点；中途出错会停在进度页并给出出口
+// 发起识别，返回整理好的亮点；中途出错会停在进度页并给出出口，取消就回到素材页
 export async function runAnalyze() {
-  const view = progressView({ title: `正在读你的 ${yearOf()}`, steps: [["上传素材"], ["逐张识别"], ["整理成亮点"]], demoNote: "演示模式：接下来看到的是内置示例的结果，不是对你图片的实时分析。你的图片不会被分析，也不会被保存。" });
+  const skipped = state.images.filter((x) => x.dupOf != null).length;
+  const view = progressView({ title: `正在读你的 ${yearOf()}`, steps: [["上传素材"], ["逐张识别"], ["整理成亮点"]], demoNote: "演示模式：接下来看到的是内置示例的结果，不是对你图片的实时分析。你的图片不会被分析，也不会被保存。", cancel: true });
   show(view, "analyze", { keepScroll: true });
   view.set(0, "doing");
   let ctrl = new AbortController();
   const onRetry = () => ctrl.abort();
+  const onCancel = () => ctrl.abort(); // 回素材页交给调用方：请求一断开它就知道了
   window.addEventListener("flow:retry", onRetry);
+  window.addEventListener("flow:cancel", onCancel);
   try {
     const data = await analyze({
       signal: ctrl.signal,
       onEvent: (ev) => {
         if (ev.stage === "upload") {
           view.say("正在上传……");
-          view.set(0, "doing", `${ev.total} 张`);
+          view.set(0, "doing", `${ev.total} 张${skipped ? ` · 跳过 ${skipped} 张重复` : ""}`);
           setTimeout(() => view.set(1, "doing"), 260);
         } else if (ev.stage === "recognize") {
           if (ev.done === 1) view.set(0, "done");
@@ -296,9 +354,10 @@ export async function runAnalyze() {
       const im = state.images[it.index];
       if (im) im.mask = it.sensitiveRegions.filter((r) => [r.x, r.y, r.w, r.h].every((n) => Number.isFinite(n))).map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.h, type: r.type || "敏感信息" }));
     }
+    // 服务端也认出的重复截图：记在素材上，缩略图上标出来
     const dup = (data.items || []).map((it, i) => (it.duplicateOf != null && Number.isInteger(it.duplicateOf) ? [i, it.duplicateOf] : null)).filter(Boolean);
     if (dup.length) setState((s) => ({ images: s.images.map((im, i) => { const d = dup.find(([a]) => a === i); return d ? { ...im, dupOf: d[1] } : im; }) }));
-    setState({ analysis: { ...data, demo: Boolean(data.demo) } });
+    setState({ analysis: { ...data, demo: Boolean(data.demo), excluded: [] }, questions: [], answers: {}, linkNotes: {}, plan: null, exported: false });
     return data;
   } catch (e) {
     if (e.name === "AbortError") return null;
@@ -306,7 +365,59 @@ export async function runAnalyze() {
     return null;
   } finally {
     window.removeEventListener("flow:retry", onRetry);
+    window.removeEventListener("flow:cancel", onCancel);
   }
+}
+
+// ---------- 本机拼的几张卡：年度概览、最有意思的一条关联、人格卡、签卡 ----------
+// 概览和关联放在封面后面（整套的前面），人格卡跟在内容卡后面，签卡永远在最后。都只从确认过的记录里来
+const LOCAL = ["overview", "link", "persona", "fortune"];
+export function localCards(plan, seed = state.seed, { keepFortune, prev = [] } = {}) {
+  const a = state.analysis || {};
+  const out = [];
+  const wasHidden = (id) => Boolean(prev.find((c) => c.id === id && LOCAL.includes(c.layout))?.hidden);
+  const ov = buildOverview(a, plan);
+  if (ov) {
+    ov.hidden = wasHidden("o1");
+    out.push(ov);
+  }
+  const lk = buildLink(a, plan);
+  if (lk) {
+    lk.hidden = wasHidden("k1");
+    out.push(lk);
+  }
+  const p = buildPersona(a, state.questions, state.answers);
+  if (p) {
+    const ids = [...new Set((p.evidence || []).flatMap((e) => e.ids || []))];
+    out.push({ id: "p1", layout: "persona", chapter: "年度人格", eyebrow: `${yearOf()} 年度人格`, title: p.title, blurb: p.blurb, persona: p, evidence: p.evidence || [], source: ids, sourceLabel: "", palette: paperOf(plan), hidden: wasHidden("p1") });
+  }
+  const fortune = buildFortune(seed, plan, { keep: keepFortune });
+  if (keepFortune) {
+    fortune.hidden = !!keepFortune.hidden;
+    fortune.revealed = !!keepFortune.revealed; // 已经揭开过的，换完直接是结果
+  }
+  out.push(fortune);
+  return out;
+}
+// 第一次成套：封面之后是概览和关联，内容卡之后是人格卡和签卡
+function assemble(content, seed, opts) {
+  const local = localCards({ cards: content }, seed, opts);
+  const front = local.filter((c) => c.layout === "overview" || c.layout === "link");
+  const tail = local.filter((c) => c.layout === "persona" || c.layout === "fortune");
+  const [cover, ...rest] = content;
+  return cover?.layout === "cover" ? [cover, ...front, ...rest, ...tail] : [...front, ...content, ...tail];
+}
+// 重算：本机拼的几张原地换掉；整理台里调过的顺序和隐藏状态都保留。新出来的概览和关联放封面后，新出来的人格卡放签卡前
+function mergeLocal(cards, fresh) {
+  const rest = cards.filter((c) => !LOCAL.includes(c.layout));
+  const out = [...rest];
+  const fortuneAt = cards.findIndex((c) => c.layout === "fortune");
+  for (const c of [...fresh].reverse()) {
+    const at = cards.findIndex((old) => old.id === c.id && LOCAL.includes(old.layout));
+    let pos = at >= 0 ? cards.slice(0, at).filter((old) => !LOCAL.includes(old.layout)).length : c.layout === "overview" || c.layout === "link" ? Math.min(1, out.length) : fortuneAt >= 0 ? fortuneAt : out.length;
+    out.splice(Math.max(0, Math.min(out.length, pos)), 0, c);
+  }
+  return out;
 }
 
 // 发起设计，返回整套方案
@@ -321,14 +432,13 @@ export async function runDesign() {
     view.stop();
     view.set(1, "done");
     view.say("做好了。");
-    for (const c of data.cards || []) c.hidden = false;
+    const content = (data.cards || []).map((c) => ({ ...c, hidden: false }));
     // 每次生成抽一个种子：入场动效、装饰、签卡的仪式和互动项都从它来，浏览这一套时不变。
-    // 设计结果有几张就是几张，不改章节和顺序；末尾再接上本机拼的两张：人格卡（证据够才有）和签卡
+    // 设计结果有几张就是几张，不改章节和顺序；只在前面接上本机的概览和关联，后面接上人格卡和签卡
     const seed = freshSeed();
-    const cards = [...(data.cards || [])];
-    const plan = { ...data, cards, demo: Boolean(data.demo) };
-    cards.push(...localCards(plan, seed));
-    setState({ plan, exported: false, seed, entered: false });
+    const plan = { ...data, cards: [], demo: Boolean(data.demo) };
+    plan.cards = assemble(content, seed);
+    setState({ plan, exported: false, seed, entered: false, qAt: 0 });
     writeProfile(); // 画像跟着每次生成写进本机，逐年累积
     await sleep(350);
     return plan;
@@ -337,33 +447,14 @@ export async function runDesign() {
     return null;
   }
 }
-
-// ---------- 本机拼的两张卡：人格卡、签卡 ----------
-// 人格卡跟在内容卡后面（年度身份是最后一张内容卡），签卡永远在最后。改答之后只重拼这两张，别的不动
-export function localCards(plan, seed = state.seed, { keepFortune } = {}) {
-  const a = state.analysis || {};
-  const out = [];
-  const p = buildPersona(a, state.questions, state.answers);
-  if (p) {
-    const accents = (plan?.cards || []).map((c) => c.palette?.accent).filter((x) => /^#[0-9a-f]{6}$/i.test(x || ""));
-    const ids = [...new Set((p.evidence || []).flatMap((e) => (e.ids ? e.ids : e.type === "highlight" && e.id ? [e.id] : [])))];
-    out.push({ id: "p1", layout: "persona", chapter: "年度人格", eyebrow: `${yearOf()} 年度人格`, title: p.title, blurb: p.blurb, keywords: p.keywords || [], evidence: p.evidence || [], source: ids, sourceLabel: "", palette: { paper: "#F3EEE4", ink: "#1B1A18", accent: accents[0] || "#D8402C" }, hidden: false });
-  }
-  const fortune = buildFortune(seed, plan, { keep: keepFortune });
-  if (keepFortune) {
-    fortune.hidden = !!keepFortune.hidden;
-    fortune.revealed = !!keepFortune.revealed; // 已经揭开过的，换完直接是结果
-  }
-  out.push(fortune);
-  return out;
-}
-// 改答、撤来源之后调它：人格卡和签卡原地换掉，画像跟着更新；不重跑识别和设计，也不多发请求
+// 改答、撤来源、确认关联之后调它：本机拼的几张卡原地换掉，画像跟着更新；不重跑识别和设计，也不多发请求
 export function applyLocal() {
   const plan = state.plan;
   if (!plan) return;
   const oldF = plan.cards.find((c) => c.layout === "fortune");
-  const content = plan.cards.filter((c) => c.layout !== "persona" && c.layout !== "fortune");
-  plan.cards = [...content, ...localCards({ ...plan, cards: content }, plan.seed || state.seed, { keepFortune: oldF })];
+  const content = plan.cards.filter((c) => !LOCAL.includes(c.layout));
+  const fresh = localCards({ ...plan, cards: content }, plan.seed || state.seed, { keepFortune: oldF, prev: plan.cards });
+  plan.cards = mergeLocal(plan.cards, fresh);
   if (!plan.demo && !state.analysis?.demo) writeProfile();
   setState({ plan, exported: false });
 }
@@ -384,12 +475,38 @@ function makeWarnings(list) {
   return h("ul", { class: "warnings" }, ...lis, more);
 }
 
+// 几处数字对不上：同一个类别的两条记录标题一样、数字不同。请本人选一条，另一条不再采用
+function conflictBlock(groups, rerender) {
+  const sec = h("section", { class: "conflicts" }, h("h3", { class: "sec-title", text: "有几处数字对不上，请选一条" }), h("p", { class: "sec-sub", text: "多半是两张截图统计的时间不一样。你选的那条会用在贺卡里。" }));
+  const list = h("ul", { class: "conflict-list" });
+  const draw = () => {
+    list.replaceChildren(
+      ...groups.map((g) =>
+        h(
+          "li",
+          { class: "conflict" },
+          h("div", { class: "cf-opts", role: "radiogroup", "aria-label": "采用哪一条" },
+            ...g.map((hl) =>
+              h("label", { class: "q-opt compact" },
+                h("input", { type: "radio", name: `cf-${g[0].id}`, checked: hl.include !== false ? "" : null, onchange: () => { for (const x of g) x.include = x === hl; draw(); rerender(); } }),
+                h("i"), h("span", null, h("b", { text: hl.title }), hl.keyInfo ? h("em", { text: hl.keyInfo }) : null)))),
+        ),
+      ),
+    );
+    sec.hidden = false;
+  };
+  draw();
+  sec.append(list);
+  return sec;
+}
+
 export function mountHighlights() {
   const a = state.analysis;
   if (!a) return mountCollect();
   const list = h("ol", { class: "hl-list" });
-  const goBtn = button("做成贺卡", { variant: "primary", size: "lg", icon: "spark", onClick: submit });
+  const goBtn = button(a.demo ? "没问题，继续" : "继续", { variant: "primary", size: "lg", icon: "spark", onClick: submit });
   const count = h("span", { class: "count" });
+  const conflicts = findConflicts(a.highlights || []);
   const el = h(
     "div",
     { class: "page highlights" },
@@ -400,11 +517,12 @@ export function mountHighlights() {
         "header",
         { class: "page-head" },
         h("p", { class: "kicker" }, h("i", { class: "kicker-dot" }), "第三步 · 确认年度亮点"),
-        h("h2", { class: "page-title", text: `先确认，这是不是你的 ${yearOf()}。` }),
-        h("p", { class: "sub", text: "AI 把你的素材整理成了下面这些。说错了可以改，不想放上去的取消勾选。" }),
+        h("h2", { class: "page-title", text: a.demo ? `这是一套示例的 ${yearOf()}，先看一眼。` : `先确认，这是不是你的 ${yearOf()}。` }),
+        h("p", { class: "sub", text: a.demo ? "人物和数字都是虚构的。可以逐条核对，也可以直接继续。" : "AI 把你的素材整理成了下面这些。说错了可以改，不想放上去的取消勾选。" }),
       ),
-      a.demo ? h("p", { class: "inline-note", role: "note" }, icon("image", 16), h("span", { text: "演示模式：下面的亮点来自内置示例，不是对你图片的实时分析。" })) : null,
+      a.demo ? h("p", { class: "inline-note", role: "note" }, icon("image", 16), h("span", { text: "示例：下面是一套虚构的记录，用来走通整个流程，不会写进你的历年档案。" })) : null,
       makeWarnings(a.warnings || []),
+      conflicts.length ? conflictBlock(conflicts, () => renderList()) : null,
       list,
       a.connections?.length
         ? h(
@@ -427,7 +545,7 @@ export function mountHighlights() {
           )
         : null,
     ),
-    h("div", { class: "sticky-bar" }, h("button", { class: "btn btn-ghost", type: "button", onclick: () => go("collect") }, icon("back", 16), h("span", { text: "返回素材" })), count, goBtn),
+    h("div", { class: "sticky-bar" }, h("button", { class: "btn btn-ghost", type: "button", onclick: () => go("collect") }, icon("back", 16), h("span", { text: "上一步" })), count, goBtn),
   );
 
   function renderList() {
@@ -450,7 +568,7 @@ export function mountHighlights() {
             h(
               "div",
               { class: "hl-top" },
-              h("span", { class: "cat", text: hl.category || "其他" }),
+              h("span", { class: "cat", text: hl.category || "其他" }, fromNote(hl) ? h("i", { class: "cat-note", text: "本人补充" }) : null),
               sources.length
                 ? h(
                     "span",
@@ -507,11 +625,11 @@ export function mountHighlights() {
       actions: [button("知道了", { variant: "primary", onClick: () => s.close() })],
     });
   }
-  async function submit() {
+  function submit() {
     const n = a.highlights.filter((x) => x.include !== false).length;
     if (!n) return;
     // 设计之前先在本机出几道题：答案会改变人格卡和来年推荐，不多发一个请求
-    setState({ questions: buildQuestions(a), answers: {} });
+    setState({ questions: buildQuestions(a), answers: {}, qAt: 0 });
     go("questions");
   }
   renderList();
@@ -520,37 +638,40 @@ export function mountHighlights() {
   return { el, cleanup: unsub };
 }
 
-// ---------- 第三步半：问你几句 ----------
-const KIND_NAME = { film: "看片", music: "听歌", game: "游戏" };
+// ---------- 第三步半：一次一题 ----------
 const NONE_TEXT = "都不是，我只是随手看的";
 
-// 一道题：问答页和做完之后的「改答」面板共用。每个选项下面写明选了它来年先推哪部，答案和结果的关系摆在明面上
-function questionField(q, { onDrop } = {}) {
+// 一道题：先给一两条记录，再问一件只有本人知道的事。问答页和做完之后的「改答」面板共用。
+// 整张选项都能点；选中样式跟着原生 checked 走（样式里用 :has，这里再同步一次 .on，老的浏览器也亮）；点选不重绘，焦点不丢
+function questionField(q, { onAdjust } = {}) {
   const cur = state.answers[q.id];
-  const opts = [...q.options.map((o) => ({ v: o.tag, t: o.label, hint: `选它，来年先推《${o.picks[0]}》` })), { v: "none", t: NONE_TEXT, hint: "这一类不拿来说你的口味" }];
+  const opts = [...q.options.map((o) => ({ v: o.v, t: o.label, hint: o.hint || "" })), { v: "none", t: q.deny || NONE_TEXT, hint: "这一类的记录不拿来说你的口味" }];
+  const group = h("div", { class: "q-opts", role: "radiogroup", "aria-label": q.stem });
+  const labels = opts.map((o) => {
+    const input = h("input", { type: "radio", name: q.id, value: o.v, checked: cur === o.v ? "" : null, onchange: () => setState({ answers: { ...state.answers, [q.id]: o.v } }) });
+    return h("label", { class: `q-opt${cur === o.v ? " on" : ""}` }, input, h("i"), h("span", null, h("b", { text: o.t }), o.hint ? h("em", { text: o.hint }) : null));
+  });
+  group.append(...labels);
+  group.addEventListener("change", () => {
+    for (const l of labels) l.classList.toggle("on", l.querySelector("input").checked);
+  });
   return h(
     "form",
     { class: "q", "data-id": q.id, onsubmit: (e) => e.preventDefault() },
-    h("div", { class: "q-head" }, h("b", { class: "q-kind", text: KIND_NAME[q.kind] || "" }), h("span", { class: "q-stem", text: q.stem })),
-    q.works.length ? h("div", { class: "q-works" }, ...q.works.map((w) => h("span", { class: "q-work" }, h("span", { text: `《${w.title}》` }), onDrop ? h("button", { type: "button", class: "q-drop", title: `不再用《${w.title}》这条来源`, "aria-label": `不再用《${w.title}》这条来源`, onclick: () => onDrop(q, w) }, icon("close", 12)) : null))) : null,
-    h(
-      "div",
-      { class: "q-opts", role: "radiogroup", "aria-label": q.stem },
-      ...opts.map((o) =>
-        h("label", { class: `q-opt${cur === o.v ? " on" : ""}` }, h("input", { type: "radio", name: q.id, checked: cur === o.v ? "" : null, onchange: () => setState({ answers: { ...state.answers, [q.id]: o.v } }) }), h("i"), h("span", null, h("b", { text: o.t }), h("em", { text: o.hint }))),
-      ),
-    ),
+    h("div", { class: "q-head" }, h("b", { class: "q-kind", text: q.kind === "next" ? "补一问" : q.name }), onAdjust ? h("button", { type: "button", class: "q-adjust", onclick: () => onAdjust(q) }, icon("edit", 13), "调整依据") : null),
+    q.records?.length ? h("div", { class: "q-records" }, h("span", { class: "q-rec-k", text: "从你的记录看" }), ...q.records.map((r) => h("span", { class: "q-rec", text: r.text }))) : null,
+    h("p", { class: "q-stem", text: q.stem }),
+    group,
   );
 }
 
-// 示例的整套方案：内置的 15 张 + 本机拼的人格卡和签卡，不走接口
+// 示例的整套方案：内置的内容卡 + 本机拼的几张，不走接口
 function demoPlan() {
   const data = deepClone(DEMO_PLAN);
-  const cards = [...(data.cards || [])];
-  for (const c of cards) c.hidden = false;
-  const plan = { ...data, cards, demo: true };
+  const content = (data.cards || []).map((c) => ({ ...c, hidden: false }));
   const seed = freshSeed();
-  cards.push(...localCards(plan, seed));
+  const plan = { ...data, cards: [], demo: true };
+  plan.cards = assemble(content, seed);
   setState({ plan, exported: false, seed, entered: false });
   return plan;
 }
@@ -559,10 +680,14 @@ export function mountQuestions() {
   const a = state.analysis;
   if (!a) return go("collect");
   if (!Array.isArray(state.questions)) state.questions = buildQuestions(a);
-  const list = h("div", { class: "q-list" });
-  const empty = h("div", { class: "q-empty", hidden: "" }, icon("check", 18), h("p", { text: "没有要问的。你的记录里，暂时找不出「回答不同、来年推荐就不同」的地方，直接做贺卡就行。" }));
-  const goBtn = button("做成贺卡", { variant: "primary", size: "lg", icon: "spark", onClick: submit });
+  const box = h("div", { class: "q-one", "aria-live": "polite" });
+  const dots = h("ol", { class: "q-steps", "aria-label": "第几题" });
+  const empty = h("div", { class: "q-empty", hidden: "" }, icon("check", 18), h("p", { text: "没有要问的。你的记录里，暂时找不出「回答不同、人格或推荐就不同」的地方，直接做贺卡就行。" }));
+  // 贴底这个按钮随题走：不是最后一题就是「下一题」，最后一题才是「做成贺卡」
+  const goBtn = button("下一题", { variant: "primary", size: "lg", icon: "spark", onClick: () => next() });
   const count = h("span", { class: "count" });
+  const prevB = h("button", { class: "btn btn-ghost", type: "button", onclick: () => prev() }, icon("back", 16), h("span", { text: "上一步" }));
+  const skipB = h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => skip() }, "跳过这题");
   const el = h(
     "div",
     { class: "page questions" },
@@ -572,42 +697,96 @@ export function mountQuestions() {
       h(
         "header",
         { class: "page-head" },
-        h("p", { class: "kicker" }, h("i", { class: "kicker-dot" }), "问几句 · 答案会改变来年的推荐"),
-        h("h2", { class: "page-title", text: "有几处，答案不同，推荐就不同。" }),
-        h("p", { class: "sub", text: "问题只从你刚才确认的记录里来，最多三道。不想答就跳过；之后随时能改，改了只在本机重算，不重新识别。" }),
+        h("p", { class: "kicker" }, h("i", { class: "kicker-dot" }), "问几句 · 一次一题"),
+        h("h2", { class: "page-title", text: "有几处，只有你知道答案。" }),
+        h("p", { class: "sub", text: "先给你看一两条记录，再问一句记录里看不出来的事。不想答可以跳过；之后随时能改，改了只在本机重算。" }),
       ),
       a.demo ? h("p", { class: "inline-note", role: "note" }, icon("image", 16), h("span", { text: "示例：问题和推荐都来自内置的示例记录。" })) : null,
       empty,
-      list,
-      h("p", { class: "fine", text: "工作需要、被动循环着播的记录，可以在上一步标掉，它们不会拿来说你的口味。" }),
+      dots,
+      box,
+      h("div", { class: "q-foot" }, skipB, h("p", { class: "fine", text: "工作需要、被动循环着播的记录，可以在上一步标掉，它们不会拿来说你的口味。" })),
     ),
-    h("div", { class: "sticky-bar" }, h("button", { class: "btn btn-ghost", type: "button", onclick: () => go("highlights") }, icon("back", 16), h("span", { text: "返回亮点" })), count, goBtn),
+    h("div", { class: "sticky-bar" }, prevB, count, goBtn),
   );
-  function render() {
-    const qs = state.questions;
-    list.replaceChildren(...qs.map((q) => questionField(q, { onDrop: drop })));
-    list.hidden = !qs.length;
-    empty.hidden = qs.length > 0;
-  }
-  function update() {
-    const n = state.questions.filter((q) => state.answers[q.id]).length;
-    count.textContent = state.questions.length ? `已答 ${n} / ${state.questions.length}` : "不用答";
+  const qs = () => state.questions;
+  const curIndex = () => Math.max(0, Math.min(qs().length - 1, Math.round(Number(state.qAt) || 0)));
+  function render(focus = false) {
+    const list = qs();
+    const cur = curIndex();
+    box.replaceChildren(...(list.length ? [questionField(list[cur], { onAdjust: adjust })] : []));
+    box.hidden = !list.length;
+    empty.hidden = list.length > 0;
+    skipB.hidden = !list.length;
+    dots.hidden = !list.length;
+    dots.replaceChildren(...list.map((q, i) => h("li", { class: i === cur ? "on" : state.answers[q.id] ? "done" : "" }, h("span", { text: q.kind === "next" ? "补" : String(i + 1) }))));
+    count.textContent = list.length ? `${cur + 1} / ${list.length}` : "";
+    goBtn.querySelector("span:last-child").textContent = !list.length || cur === list.length - 1 ? "做成贺卡" : "下一题";
     goBtn.disabled = state.busy;
+    state.qAt = cur;
+    if (focus) box.querySelector("input:checked, input")?.focus({ preventScroll: true });
   }
-  // 撤来源：这条亮点不再参与，题重新出；答案只留还在的题、还在的选项
-  function drop(q, w) {
-    for (const hl of a.highlights || []) if (w.ids.includes(hl.id)) hl.include = false;
-    const prev = state.answers;
-    const next = {};
+  const next = () => {
+    const cur = curIndex();
+    if (cur >= qs().length - 1) return submit();
+    state.qAt = cur + 1;
+    render(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const prev = () => {
+    const cur = curIndex();
+    if (cur <= 0) return go("highlights");
+    state.qAt = cur - 1;
+    render(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  // 跳过：这道题不记答案，和「都不是」不是一回事
+  function skip() {
+    const q = qs()[curIndex()];
+    if (!q) return next();
+    const { [q.id]: _drop, ...rest } = state.answers;
+    state.answers = rest;
+    next();
+  }
+  // 调整依据：这道题用到的记录和作品，不想要的在这里去掉。按作品去，不动同一张截图里的别的作品；改完题和推荐重算，能撤销
+  function adjust(q) {
+    const hls = a.highlights || [];
+    a.excluded = a.excluded || [];
+    const before = { excluded: [...a.excluded], include: hls.map((x) => [x.id, x.include]) };
+    const body = h("div", { class: "adj" });
+    const draw = () => {
+      const recs = (q.records || []).map((r) => r.ids.map((id) => hls.find((x) => x.id === id)).filter(Boolean)).flat();
+      const toggle = (on, label, fn) => h("label", { class: "toggle" }, h("input", { type: "checkbox", checked: on ? "" : null, onchange: (e) => fn(e.target.checked) }), h("i"), h("span", { text: label }));
+      body.replaceChildren(
+        recs.length ? h("div", { class: "adj-sec" }, h("b", { text: "这道题用到的记录" }), ...recs.map((hl) => toggle(hl.include !== false, hl.title, (on) => (hl.include = on)))) : null,
+        q.works?.length ? h("div", { class: "adj-sec" }, h("b", { text: "涉及的作品" }), ...q.works.map((w) => toggle(!a.excluded.some((t) => norm(t) === norm(w.title)), `还用《${w.title}》${w.creator ? ` · ${String(w.creator).split(/[·•]/).pop()}` : ""}`, (on) => (a.excluded = on ? a.excluded.filter((t) => norm(t) !== norm(w.title)) : [...a.excluded, w.title])))) : null,
+        h("p", { class: "fine", text: "去掉一部作品，只影响它自己出的题和推荐；同一张截图里的其他内容照常用。改动会同步到人格卡、来年推荐和导出。" }),
+      );
+    };
+    draw();
+    let s;
+    s = sheet({
+      title: "调整依据",
+      subtitle: "不想用的记录或作品，在这里去掉。",
+      className: "sheet-answers",
+      body,
+      actions: [button("撤销改动", { onClick: () => { a.excluded = before.excluded; for (const [id, inc] of before.include) { const hl = hls.find((x) => x.id === id); if (hl) hl.include = inc; } draw(); } }), button("完成", { variant: "primary", onClick: () => { s.close(); rebuild(); } })],
+    });
+  }
+  // 依据变了：题重新出，答案只留还在的题、还在的选项；已经做好的贺卡在本机重算，旧的导出作废
+  function rebuild() {
+    const prevAns = state.answers;
     state.questions = buildQuestions(a);
-    for (const q2 of state.questions) {
-      const v = prev[q2.id];
-      if (v === "none" || q2.options.some((o) => o.tag === v)) next[q2.id] = v;
+    const nextAns = {};
+    for (const q of state.questions) {
+      const v = prevAns[q.id];
+      if (v === "none" || q.options.some((o) => o.v === v)) nextAns[q.id] = v;
     }
-    state.answers = next;
+    state.answers = nextAns;
+    setState({ exported: false });
+    if (state.plan) applyLocal();
     render();
-    update();
-    toast(`已经不用《${w.title}》这条来源，题和推荐都重新算了`, { ms: 3600 });
+    toast("题和推荐都重新算了", { ms: 2800 });
   }
   async function submit() {
     setState({ busy: true });
@@ -619,23 +798,45 @@ export function mountQuestions() {
       setState({ busy: false });
     }
   }
+  const onKey = (e) => {
+    if (e.key === "Enter" && e.target.closest?.(".q-opt input")) {
+      e.preventDefault();
+      next();
+    }
+  };
+  el.addEventListener("keydown", onKey);
   render();
-  const unsub = subscribe(update);
-  update();
-  return { el, cleanup: unsub };
+  // 只在忙碌状态变化时重画（按钮要灰）：点选选项不重绘，焦点不会丢，选中样式靠样式表跟着 checked 走
+  let wasBusy = state.busy;
+  const unsub = subscribe(() => {
+    if (state.busy === wasBusy) return;
+    wasBusy = state.busy;
+    goBtn.disabled = wasBusy;
+  });
+  return { el, cleanup: () => (unsub(), el.removeEventListener("keydown", onKey)) };
 }
 
 // 做完贺卡之后改答：面板里改完按「更新」，人格卡、签卡和画像在本机重算；取消就恢复成打开前的样子
-export function openAnswerSheet({ onDone } = {}) {
+export function openAnswerSheet({ onDone, focus = "" } = {}) {
   const qs = state.questions || [];
   const before = { ...state.answers };
   let saved = false;
   let s;
+  const body = h("div", { class: "q-list in-sheet" }, ...qs.map((q) => questionField(q)));
+  // 一次只展开一道：面板里和问答页一样，一道一道看
+  const steps = h("ol", { class: "q-steps in-sheet" }, ...qs.map((q, i) => h("li", { class: i === 0 ? "on" : "" }, h("button", { type: "button", onclick: () => show(i) }, h("span", { text: q.kind === "next" ? "补" : String(i + 1) })))));
+  const forms = [...body.children];
+  const show = (i) => {
+    forms.forEach((f, k) => (f.hidden = k !== i));
+    [...steps.children].forEach((li, k) => li.classList.toggle("on", k === i));
+  };
+  show(Math.max(0, qs.findIndex((q) => q.id === focus)));
+  const nav = h("div", { class: "sheet-pager" }, h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => show(Math.max(0, forms.findIndex((f) => !f.hidden) - 1)) }, icon("back", 14), "上一题"), h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => show(Math.min(qs.length - 1, forms.findIndex((f) => !f.hidden) + 1)) }, "下一题", icon("chev", 14)));
   s = sheet({
     title: "改一改我的回答",
     subtitle: qs.length ? "改了只在本机重算人格卡和来年推荐，别的不动。" : "",
     className: "sheet-answers",
-    body: qs.length ? h("div", { class: "q-list in-sheet" }, ...qs.map((q) => questionField(q))) : h("p", { class: "sheet-text", text: "这次没有要问的：记录里找不出答案不同、推荐就不同的地方。" }),
+    body: qs.length ? h("div", null, steps, body, nav) : h("p", { class: "sheet-text", text: "这次没有要问的：记录里找不出答案不同、人格或推荐就不同的地方。" }),
     actions: [button("取消", { onClick: () => s.close() }), button("更新贺卡", { variant: "primary", onClick: () => { saved = true; s.close(); applyLocal(); onDone?.(); } })],
     onClose: () => {
       if (!saved) setState({ answers: before });

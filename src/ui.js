@@ -25,6 +25,9 @@ const I = {
   more: '<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>',
   trash: '<path d="M5 7h14M9 7V4.5h6V7M7 7l1 13h8l1-13"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
+  home: '<path d="M4 11l8-7 8 7M6 10v10h12V10"/>',
+  undo: '<path d="M9 14H4V9M4.7 13A8 8 0 1 0 6 5.5"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>',
 };
 export const icon = (name, size = 18) => {
   const span = h("span", { class: "ic", "aria-hidden": "true", style: { width: `${size}px`, height: `${size}px` } });
@@ -52,8 +55,10 @@ export function button(label, { variant = "", icon: ic = null, size = "", onClic
   return b;
 }
 
-// ---------- 顶栏 ----------
+// ---------- 顶栏：每个内页都有「上一步」和「回首页」 ----------
 const TITLES = { collect: "整理我的记录", analyze: "正在读你的记录", highlights: "先确认，再做贺卡", questions: "问你几句", grid: "整理台" };
+// 上一步回到哪：素材页的上一步就是首页；识别进行中不给返回（页面里有「取消」）
+const BACK = { highlights: "collect", questions: "highlights", grid: "viewer" };
 export function renderTopbar() {
   const bar = document.getElementById("topbar");
   if (!bar) return;
@@ -66,14 +71,16 @@ export function renderTopbar() {
     h("i", { class: "dot" }),
     h("span", { text: state.status?.ai === "none" ? "离线" : demo ? "演示模式" : "AI 在线" }),
   );
-  let left;
-  if (v === "home") left = h("a", { class: "brand", href: "./" }, h("span", { class: "brand-mark", text: String(yearOf()).slice(2) }), h("span", { text: "年度贺卡" }));
-  else {
-    const backTo = v === "grid" ? "viewer" : v === "questions" ? "highlights" : "collect";
-    const label = v === "grid" ? "返回翻卡" : v === "questions" ? "返回亮点" : v === "highlights" ? "返回素材" : "首页";
-    left = h("div", { class: "tb-left" }, h("button", { class: "btn btn-ghost btn-sm", onclick: () => go(backTo), type: "button" }, icon("back", 16), h("span", { text: label })), h("span", { class: "tb-title", text: TITLES[v] || "" }));
+  let left, right;
+  if (v === "home") {
+    left = h("a", { class: "brand", href: "./" }, h("span", { class: "brand-mark", text: String(yearOf()).slice(2) }), h("span", { text: "年度贺卡" }));
+    right = h("div", { class: "tb-right" }, h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => actions.sample?.() }, icon("image", 16), h("span", { text: "看示例" })), status);
+  } else {
+    const back = BACK[v];
+    left = h("div", { class: "tb-left" }, back ? h("button", { class: "btn btn-ghost btn-sm", onclick: () => go(back), type: "button" }, icon("back", 16), h("span", { text: "上一步" })) : null, h("span", { class: "tb-title", text: TITLES[v] || "" }));
+    // 识别进行中不走这里：进度在跑，离开会让结果没处落；页面里有「取消」
+    right = h("div", { class: "tb-right" }, v === "analyze" ? null : h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => go("home"), title: "回首页，进度会留着" }, icon("home", 16), h("span", { text: "回首页" })), status);
   }
-  const right = h("div", { class: "tb-right" }, v === "home" ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => actions.sample?.() }, icon("image", 16), h("span", { text: "看示例" })) : null, status);
   bar.replaceChildren(left, right);
 }
 
@@ -133,6 +140,8 @@ export function cardFrame(spec, ctx = {}, { maxHeight = 0, observe = true, maxSc
 }
 
 // ---------- 底部面板（编辑 / 导出 / 来源） ----------
+// 叠在一起的几层面板：Esc 只归最上面那层管，并且不再往外传（翻卡页把 Esc 当成回首页，关个面板不该离开翻卡）
+const layers = [];
 export function sheet({ title, subtitle = "", body, actions = [], onClose, className = "" }) {
   const id = uid("sheet");
   const root = document.getElementById("sheets");
@@ -149,17 +158,21 @@ export function sheet({ title, subtitle = "", body, actions = [], onClose, class
     h("div", { class: "sheet-body" }, body),
     actions.length ? h("footer", { class: "sheet-actions" }, actions) : null,
   );
+  let api;
   const onKey = (e) => {
-    if (e.key === "Escape") close();
+    if (e.key !== "Escape" || layers[layers.length - 1] !== api) return;
+    e.stopPropagation();
+    close();
   };
   let closed = false;
   const close = () => {
     if (closed) return; // 关过一次就不再触发，免得 onClose 被重复调用
     closed = true;
+    layers.splice(layers.indexOf(api), 1);
     document.removeEventListener("keydown", onKey);
     panel.classList.remove("in");
     mask.classList.remove("in");
-    document.body.classList.remove("has-sheet");
+    if (!layers.length) document.body.classList.remove("has-sheet");
     setTimeout(() => {
       mask.remove();
       panel.remove();
@@ -173,8 +186,10 @@ export function sheet({ title, subtitle = "", body, actions = [], onClose, class
     panel.classList.add("in");
   });
   document.body.classList.add("has-sheet");
+  api = { close, panel, mask };
+  layers.push(api);
   document.addEventListener("keydown", onKey);
-  return { close, panel, mask };
+  return api;
 }
 
 // ---------- 来源查看：点开看原图，敏感区域盖着 ----------
@@ -185,11 +200,22 @@ export function lightbox(image, { caption = "" } = {}) {
   mask.append(box);
   root.append(mask);
   document.body.classList.add("has-sheet");
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
+    layers.splice(layers.indexOf(layer), 1);
     mask.remove();
-    document.body.classList.remove("has-sheet");
+    if (!layers.length) document.body.classList.remove("has-sheet");
+    document.removeEventListener("keydown", onKey);
   };
-  const onKey = (e) => e.key === "Escape" && (close(), document.removeEventListener("keydown", onKey));
+  const layer = { close };
+  const onKey = (e) => {
+    if (e.key !== "Escape" || layers[layers.length - 1] !== layer) return;
+    e.stopPropagation();
+    close();
+  };
+  layers.push(layer);
   document.addEventListener("keydown", onKey);
   return close;
 }
