@@ -3,18 +3,18 @@ import { state, setState, visibleCards, yearOf } from "./store.js";
 import { go } from "./router.js";
 import { h, fmt, deepClone, prefersReducedMotion } from "./util.js";
 import { button, icon, toast, sheet, cardFrame, lightbox, maskStyle } from "./ui.js";
-import { animateCard, EXPORT_PX, FIELDS, LAYOUTS, LAYOUT_LABEL, setYear } from "./cards.js";
+import { EXPORT_PX, FIELDS, LAYOUTS, LAYOUT_LABEL, setYear } from "./cards.js";
 import { design, credit } from "./api.js";
 import { openExport, cardBlob, shareBlob, shareCard, fileStem, saveImage } from "./export.js";
-import { mountMotion, planFor } from "./motion.js";
+import { mountMotion } from "./motion.js";
 import { mountInteractions } from "./interaction.js";
 import { reroll } from "./fortune.js";
 import { openAnswerSheet } from "./flow.js";
 import { mountShell, playIntro, lowPerf } from "./shell.js";
+import { mountTurn } from "./turn.js";
 
 const images = () => state.images.map((i) => i.dataUrl);
 const pad2 = (n) => String(n).padStart(2, "0");
-const STILL = { dir: 1, mag: 0, ry: 0, rz: 0 }; // 不做动效时，卡片只按原来的方式淡出、缩小
 
 // ---------- 全屏翻卡 ----------
 const GOLD = "#D9A441";
@@ -92,7 +92,7 @@ export function mountViewer(opts = {}) {
   const touch = matchMedia("(pointer:coarse)").matches;
   const hint = h("div", { class: "swipe-hint" }, h("span", { text: touch ? "上滑翻卡，左右滑换章" : "滚动翻卡，← → 换章" }), h("i", null, icon("down", 16)));
   const leave = () => go("home", { keepScroll: true, fromLeft: true });
-  const reanswer = () => openAnswerSheet({ onDone: () => go("viewer", { index: current() }) });
+  const reanswer = () => openAnswerSheet({ onDone: () => go("viewer", { index: cardIdx() }) });
   const hud = h(
     "div",
     { class: "hud" },
@@ -110,126 +110,63 @@ export function mountViewer(opts = {}) {
         "div",
         { class: "hud-right" },
         state.questions?.length ? h("button", { class: "hud-btn", type: "button", onclick: reanswer, title: "改一改我的回答" }, icon("edit", 16), h("span", { text: "改答" })) : null,
-        h("button", { class: "hud-btn", type: "button", onclick: () => openExport({ cards, startIndex: current() }), title: "导出" }, icon("download", 18), h("span", { text: "导出" })),
+        h("button", { class: "hud-btn", type: "button", onclick: () => openExport({ cards, startIndex: cardIdx() }), title: "导出" }, icon("download", 18), h("span", { text: "导出" })),
       ),
     ),
     hint,
   );
-  const prevB = h("button", { class: "nav-btn prev", type: "button", "aria-label": "上一章", onclick: () => goChapter(chapterOf(current()) - 1) }, icon("back", 22));
-  const nextB = h("button", { class: "nav-btn next", type: "button", "aria-label": "下一章", onclick: () => goChapter(chapterOf(current()) + 1) }, icon("chev", 22));
+  // 往前 / 往后数几章：从正要去的那一章数，连点几下就走几章
+  const goChapter = (d) => turn.chapter(Math.max(0, Math.min(chapters.length - 1, chapterOf(Math.min(pages.length - 1, turn.heading())) + d)));
+  const prevB = h("button", { class: "nav-btn prev", type: "button", "aria-label": "上一章", onclick: () => goChapter(-1) }, icon("back", 22));
+  const nextB = h("button", { class: "nav-btn next", type: "button", "aria-label": "下一章", onclick: () => goChapter(1) }, icon("chev", 22));
   const el = h("div", { class: "viewer" }, deck, hud, prevB, nextB);
-  const shell = mountShell({ el, chapters, onJump: goChapter });
+  const shell = mountShell({ el, chapters, onJump: (ci) => turn.chapter(ci) }); // 点纸扇上的某一章：直接去那一章
+  shell.live(true);
   document.body.classList.add("is-locked");
 
-  let raf = 0;
+  let ix = null; // 翻卡里的互动，挂上之后离开时统一解绑
+  let tap = null; // 翻页引擎认出「点了一下」时，交给互动去盖章
   const layout = () => {
     pages.forEach((p) => p.fr.fit());
     motion?.place(); // 装饰要避开文字，得等卡片量完尺寸再摆
-    update(true);
+    turn.relayout();
   };
-  let lastIdx = -1, lastAtEnd = false, lastCh = -1;
-  const current = () => {
-    const idx = Math.round(deck.scrollTop / Math.max(1, deck.clientHeight));
-    return Math.max(0, Math.min(pages.length - 1, idx));
-  };
-  const update = (force = false) => {
-    const vh = deck.clientHeight || 1;
-    for (const p of pages) {
-      const r = p.pg.getBoundingClientRect();
-      if (r.bottom < -vh || r.top > vh * 2) continue;
-      const c = (r.top + r.height / 2 - vh / 2) / vh;
-      const a = Math.min(1, Math.abs(c));
-      p.card.style.opacity = String(1 - a * 0.5);
-      // 翻页时卡片往一侧滑、带一点转角：方向和幅度按这次的种子分给每张卡。甩动、回弹的位移（o）也叠在这里
-      const m = reduce ? STILL : planFor(seed, p.i);
-      const o = p.offset || p.fling || null;
-      p.card.style.transform = `${o ? `translate(${o.x.toFixed(1)}px, ${o.y.toFixed(1)}px) rotate(${o.r.toFixed(2)}deg) ` : ""}scale(${(p.fr.scale * (1 - a * 0.08)).toFixed(4)}) translate(${(c * m.dir * m.mag).toFixed(2)}%, ${(c * -5).toFixed(2)}%) rotateX(${(c > 0 ? -c * 4 : c * 2).toFixed(2)}deg) rotateY(${(c * m.dir * m.ry).toFixed(2)}deg) rotateZ(${(c * m.rz).toFixed(2)}deg)`;
-      if (reduce) continue;
-      if (a < 0.62 && !p.active) {
-        p.active = true;
-        p.card.classList.remove("is-out");
-        p.card.classList.add("is-active");
-        animateCard(p.card);
-      } else if (a >= 0.8 && p.active) {
-        // 离开画面：元素各自往另一个方向退出去
-        p.active = false;
-        p.card.classList.remove("is-active");
-        p.card.classList.add("is-out");
-      }
+  let lastIdx = -1, lastAtEnd = false, lastCh = -1, lastMoving = false;
+  // 现在第几张（收尾页算最后一张内容卡）
+  const cardIdx = () => Math.min(pages.length - 1, Math.max(0, turn.current()));
+  // 翻页引擎每帧报进度：进度条跟着走，页码、换章按钮、标题只在换页时改
+  const onIndex = (p) => {
+    const idx = Math.round(p), atEnd = idx >= pages.length, ch = chapterOf(cardIdx());
+    bar.style.width = `${(p / pages.length) * 100}%`;
+    // 动起来 / 停下来各说一声：视差在翻页途中收起，停稳再跟上
+    const mv = Math.abs(p - idx) > 0.002;
+    if (mv !== lastMoving) {
+      lastMoving = mv;
+      ix?.refresh?.();
     }
-    const idx = current();
-    const atEnd = Math.round(deck.scrollTop / vh) >= pages.length; // 已经翻到最后一屏（收尾页）
-    const ch = chapterOf(idx);
-    if (idx !== lastIdx || atEnd !== lastAtEnd || ch !== lastCh || force) {
-      lastAtEnd = atEnd;
-      lastIdx = idx;
-      if (ch !== lastCh || force) {
-        lastCh = ch;
-        shell.set(ch); // 章内翻卡不转纸扇，只有换章才转
-      }
-      num.textContent = pad2(idx + 1);
-      const total = deck.scrollHeight - deck.clientHeight;
-      bar.style.width = `${total > 0 ? (deck.scrollTop / total) * 100 : 100}%`;
-      hint.classList.toggle("hide", idx > 0);
-      const ci = chapterOf(idx);
-      prevB.disabled = ci <= 0;
-      nextB.disabled = ci >= chapters.length - 1;
-      document.title = `${idx + 1}/${cards.length} · 给自己的年度贺卡`;
-    }
-    raf = 0;
+    if (idx === lastIdx && atEnd === lastAtEnd && ch === lastCh) return;
+    lastAtEnd = atEnd;
+    lastIdx = idx;
+    lastCh = ch;
+    num.textContent = pad2(Math.min(idx + 1, pages.length));
+    hint.classList.toggle("hide", idx > 0);
+    prevB.disabled = ch <= 0;
+    nextB.disabled = ch >= chapters.length - 1;
+    document.title = `${Math.min(idx + 1, pages.length)}/${cards.length} · 给自己的年度贺卡`;
+    ix?.refresh?.();
   };
-  const schedule = () => raf || (raf = requestAnimationFrame(() => update()));
-  const jump = (dir) => {
-    const idx = Math.min(pages.length, Math.max(0, current() + dir));
-    deck.scrollTo({ top: idx * deck.clientHeight, behavior: reduce ? "instant" : "smooth" }); // 减弱动态效果时直接跳过去
-  };
-
-  // 换章：旧卡缩回原槽，纸扇恢复清晰并绕轴转一格，新卡抽出，背景再次虚化，页码同步。约 550ms。连点时上一段先走完
-  let seq = null;
-  function goChapter(ci) {
-    const target = chapters[ci];
-    if (!target) return;
-    const from = chapterOf(current());
-    if (ci === from && !seq) return;
-    const move = () => {
-      deck.scrollTop = target.first * deck.clientHeight;
-      const p = pages[target.first];
-      if (!still) {
-        p.card.classList.remove("is-extract");
-        void p.card.offsetWidth;
-        p.card.classList.add("is-extract");
-      }
-      update(true);
-    };
-    seq?.flush();
-    if (still) return move();
-    const cur = pages[Math.max(0, Math.min(pages.length - 1, current()))];
-    const s = { timers: [], moved: false };
-    s.flush = () => {
-      s.timers.forEach(clearTimeout);
-      if (!s.moved) move();
-      cur.card.classList.remove("is-retract");
-      if (seq === s) seq = null;
-    };
-    seq = s;
-    cur.card.classList.add("is-retract");
-    shell.set(ci);
-    shell.focus(430);
-    s.timers.push(setTimeout(() => { move(); s.moved = true; }, 230));
-    s.timers.push(setTimeout(() => pages[target.first].card.classList.remove("is-extract"), 620));
-    s.timers.push(setTimeout(() => el.classList.remove("sh-focus"), 430));
-    s.timers.push(setTimeout(() => { cur.card.classList.remove("is-retract"); if (seq === s) seq = null; }, 380));
-  }
+  // 翻页只有一个进度（现在是第几张，可以是小数）：跟手、松手、按钮、键盘、纸扇都从它出
+  const turn = mountTurn({ deck, pages, end: deck.lastElementChild, specs: cards, chapters, chapterOf, shell, onIndex, still, onTap: (p, e) => tap?.(p, e), start: Number(opts.index) || 0 });
 
   const onKey = (e) => {
     if (e.key === "Escape") return leave();
-    if (e.key === "ArrowLeft") return goChapter(chapterOf(current()) - 1);
-    if (e.key === "ArrowRight") return goChapter(chapterOf(current()) + 1);
+    if (e.key === "ArrowLeft") return goChapter(-1);
+    if (e.key === "ArrowRight") return goChapter(1);
     const map = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 };
-    if (e.key === " ") return jump(e.shiftKey ? -1 : 1);
+    if (e.key === " ") return turn.step(e.shiftKey ? -1 : 1);
     if (map[e.key]) {
       e.preventDefault();
-      jump(map[e.key]);
+      turn.step(map[e.key]);
     }
   };
   // 人格卡上的依据：回答直接看；亮点可以点回原图
@@ -258,31 +195,29 @@ export function mountViewer(opts = {}) {
     });
   };
   const onResize = () => layout();
-  let ix = null; // 翻卡里的互动，挂上之后离开时统一解绑
-  deck.addEventListener("scroll", schedule, { passive: true });
   deck.addEventListener("persona:evidence", onEvidence);
   window.addEventListener("resize", onResize);
   window.addEventListener("keydown", onKey);
   document.getElementById("topbar").replaceChildren();
 
+  // opts.index 等于张数时是收尾页，翻页引擎一挂上就停在那里
   const ready = () => {
-    const start = Math.min(pages.length, Math.max(0, Number(opts.index) || 0)); // 等于张数时是收尾页
-    if (start > 0) deck.scrollTop = start * deck.clientHeight;
     deck.focus({ preventScroll: true });
-    update(true);
+    turn.begin();
     if (!reduce) {
-      // 横向甩动交给换章，竖向翻卡照旧
-      ix = mountInteractions({ deck, pages, jump: (d) => goChapter(chapterOf(current()) + d), render: update, current });
+      ix = mountInteractions({ deck, pages, current: cardIdx, moving: () => Math.abs(turn.pos() - Math.round(turn.pos())) > 0.002 });
+      tap = ix.tap;
       hintOnce();
     }
-    // 缩放框的观察器会在这一帧末尾再量一次宽度、重写一次缩放；下一帧补一次，翻页的侧滑和转角才不会丢
-    requestAnimationFrame(() => update(true));
   };
   const play = !still && !state.entered; // 入场只在这一套第一次打开时演
   state.entered = true;
   requestAnimationFrame(() => {
     pages.forEach((p) => p.fr.fit());
     motion?.place();
+    turn.relayout();
+    // 缩放框的观察器会在这一帧末尾再量一次宽度、重写一次缩放；下一帧把各页的位置重量一遍，连接物的起点和终点才是准的
+    requestAnimationFrame(() => turn.relayout());
     if (!play) return ready();
     playIntro({ el, shell, onDone: ready });
   });
@@ -294,7 +229,7 @@ export function mountViewer(opts = {}) {
     if (!f || state.plan.hinted) return;
     state.plan.hinted = true;
     hintT = setTimeout(() => {
-      if (gone || current() > 0) return;
+      if (gone || cardIdx() > 0) return;
       const fine = matchMedia("(hover:hover) and (pointer:fine)").matches;
       const word = { draw: "抽一张", scratch: "刮一刮", shake: "摇一摇", fling: "左右甩动换章", parallax: fine ? "移动指针有视差" : "转动手机有视差", magnet: "小装饰会跟着躲", dent: "按下去有压痕", stamp: "点空白处盖章" };
       toast([f.ritual, ...(f.interactions || [])].map((k) => word[k]).filter(Boolean).join(" · "), { ms: 4800 });
@@ -305,10 +240,10 @@ export function mountViewer(opts = {}) {
     cleanup: () => {
       gone = true;
       clearTimeout(hintT);
-      seq?.flush();
+      tap = null;
       ix?.();
+      turn.destroy();
       shell.destroy();
-      cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKey);
       document.body.classList.remove("is-locked");

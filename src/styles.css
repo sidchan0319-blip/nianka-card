@@ -286,9 +286,9 @@ textarea.in { resize: vertical; min-height: 44px; }
 
 /* ---------- 全屏翻卡 ---------- */
 .viewer { position: fixed; inset: 0; z-index: 30; background: var(--bg); overflow: hidden; }
-.deck { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scroll-snap-type: y mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; overscroll-behavior: contain; }
+.deck { position: absolute; inset: 0; overflow: hidden; touch-action: pinch-zoom; scrollbar-width: none; }
 .deck::-webkit-scrollbar { display: none; }
-.vpage { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: grid; place-items: center; padding: 92px clamp(16px, 5vw, 64px) 60px; }
+.vpage { position: absolute; inset: 0; display: grid; place-items: center; padding: 92px clamp(16px, 5vw, 64px) 60px; }
 .vpage-inner { width: 100%; perspective: 1500px; }
 /* 这一轮开了视差时，当前这张卡的缩放框跟着指针转（幅度是首页的一半） */
 .deck .frame.has-parallax { transition: transform .45s var(--ease); }

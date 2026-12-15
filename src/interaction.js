@@ -59,11 +59,11 @@ export function parallax(area, target, { rx = 7, ry = 9, vars = null, motion = f
 }
 
 // ---------- 翻卡里的全部互动 ----------
-export function mountInteractions({ deck, pages, jump, render, current }) {
-  // 这一轮开了哪些互动，写在末位那张签卡上；甩动翻页永远在
+// 翻页本身（跟手、松手、换章）在 turn.js 里；这里只剩盖章、视差、磁吸、压痕和签卡的仪式。
+export function mountInteractions({ deck, pages, current, moving }) {
+  // 这一轮开了哪些互动，写在末位那张签卡上
   const spec = state.plan?.cards.find((c) => c.layout === "fortune");
   const enabled = new Set(Array.isArray(spec?.interactions) && spec.interactions.length ? spec.interactions : ["fling"]);
-  const byCard = new Map(pages.map((p) => [p.card, p]));
   const active = () => pages[Math.max(0, Math.min(pages.length - 1, current()))];
   const stops = [];
   const timers = new Set();
@@ -78,24 +78,7 @@ export function mountInteractions({ deck, pages, jump, render, current }) {
     tasks.add(fn);
     if (!raf) raf = requestAnimationFrame(() => ((raf = 0), [...tasks].forEach((f) => f()), tasks.clear()));
   };
-
-  // 回弹：松手后卡片用弹簧曲线回到原位
-  const settle = (p) => {
-    clearTimeout(p.springT);
-    p.springT = 0;
-    p.spring = false;
-    p.card.style.transition = "";
-  };
-  const rebound = (p) => {
-    if (!p.offset) return;
-    p.offset = null;
-    p.spring = true;
-    p.card.style.transition = "transform .62s var(--spring, cubic-bezier(.34,1.3,.64,1))";
-    render();
-    p.springT = setTimeout(() => settle(p), 660);
-  };
-  // 翻页的滚动一开始就撤掉回弹的过渡，免得卡片追着滚动跑
-  listen(deck, "scroll", () => pages.forEach((p) => p.spring && settle(p)), { passive: true });
+  let refresh = () => {}; // 翻到别的页之后叫一声，视差挪到新的当前页上
 
   // 盖章 / 撒纸屑：点一下卡片空白处，落点和角度由种子决定；每张卡 300 毫秒里最多一次
   const imprint = (p, e) => {
@@ -117,80 +100,24 @@ export function mountInteractions({ deck, pages, jump, render, current }) {
     node.style.setProperty("--r", `${((rr() - 0.5) * 36).toFixed(1)}deg`);
     p.card.append(node);
     later(() => node.remove(), 920);
-  };
-
-  // 跟手甩动：按住卡片横向拖，过了阈值就翻页，没过就弹回来。这是唯一的换卡手势。
-  let drag = null;
-  listen(deck, "pointerdown", (e) => {
-    const card = e.target.closest?.(".card"), p = card && byCard.get(card);
-    // 仪式区和按钮自己处理，这里不抢
-    if (!p || p !== active() || e.target.closest("[data-ritual], button")) return;
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    drag = { id: e.pointerId, p, x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, axis: null, far: 0 };
-    p.card.classList.add("is-drag");
-    try {
-      deck.setPointerCapture(e.pointerId);
-    } catch {}
-  });
-  listen(deck, "pointermove", (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    drag.dx = e.clientX - drag.x;
-    const dy = e.clientY - drag.y;
-    drag.far = Math.max(drag.far, Math.hypot(drag.dx, dy));
-    // 先分清是想横着甩还是想竖着翻：竖着的交给 .deck 自己滚
-    if (!drag.axis && drag.far > 9) drag.axis = Math.abs(drag.dx) > Math.abs(dy) * 1.2 ? "x" : "y";
-    if (drag.axis !== "x") return;
-    if (drag.p.spring) settle(drag.p);
-    drag.p.offset = { x: drag.dx * 0.92, y: dy * 0.12, r: drag.dx * 0.035 };
-    frame(render);
-  });
-  const endDrag = (e, cancelled) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const d = drag;
-    drag = null;
-    try {
-      deck.releasePointerCapture(e.pointerId);
-    } catch {}
-    const p = d.p, w = p.card.getBoundingClientRect().width || 400;
-    const ms = Math.max(1, performance.now() - d.t), far = Math.abs(d.dx);
-    p.card.classList.remove("is-drag");
-    const canGo = d.dx < 0 ? current() < pages.length : current() > 0;
-    if (!cancelled && d.axis === "x" && canGo && (far > w * 0.2 || (far > w * 0.08 && far / ms > 0.45))) {
-      // 甩出去：卡片顺着这个方向滑走，同时翻到下一张 / 上一张
-      p.offset = null;
-      p.fling = { x: d.dx * 1.15, y: 0, r: d.dx * 0.05, t0: performance.now() };
-      const decay = () => {
-        if (!p.fling) return;
-        if (performance.now() - p.fling.t0 >= 420) {
-          p.fling = null;
-          render();
-          return;
-        }
-        render();
-        requestAnimationFrame(decay);
-      };
-      frame(render);
-      requestAnimationFrame(decay);
-      jump(d.dx < 0 ? 1 : -1);
-      return;
-    }
-    if (!cancelled && !d.axis && d.far < 8 && ms < 450 && enabled.has("stamp")) return imprint(p, e);
-    rebound(p);
-  };
-  listen(deck, "pointerup", (e) => endDrag(e, false));
-  listen(deck, "pointercancel", (e) => endDrag(e, true));
+  }
 
   // 视差：指针在翻卡区移动时，当前这张卡（幅度是首页的一半）跟着转
   if (enabled.has("parallax")) {
     const slots = pages.map((p) => ({ p, frame: p.pg.querySelector(".frame"), inner: p.pg.firstElementChild }));
     const fine = finePointer();
     let px = 0, py = 0;
+    // 翻页途中不转：连接物按不倾斜的位置落到新卡上，这时候卡片要是还带着视差，交还真元素会差几个像素
     const apply = () => {
-      const a = active();
+      const a = active(), still = !moving?.();
       for (const s of slots) {
-        if (s.p === a) {
+        if (s.p === a && still) {
           s.frame.classList.toggle("has-parallax", fine);
           s.frame.style.transform = `rotateX(${(-py * 3.5).toFixed(2)}deg) rotateY(${(px * 4.5).toFixed(2)}deg)`;
+        } else if (s.p === a && !still && s.frame.classList.contains("has-parallax")) {
+          // 翻页途中立刻放平（不带过渡）
+          s.frame.classList.remove("has-parallax");
+          s.frame.style.transform = "";
           s.inner?.style.setProperty("--px", px.toFixed(3));
           s.inner?.style.setProperty("--py", py.toFixed(3));
         } else if (s.frame.style.transform) {
@@ -218,7 +145,7 @@ export function mountInteractions({ deck, pages, jump, render, current }) {
         frame(apply);
       });
     }
-    listen(deck, "scroll", () => frame(apply), { passive: true });
+    refresh = () => frame(apply);
     frame(apply);
   }
 
@@ -264,6 +191,7 @@ export function mountInteractions({ deck, pages, jump, render, current }) {
     };
     const wake = () => running || ((running = true), (magRaf = requestAnimationFrame(tick)));
     listen(deck, "pointermove", (e) => {
+      if (moving?.()) return; // 翻页途中不跟：刚落位的那张要稳稳接住连接物，等指针再动才跟
       const now = active();
       magnets(now); // 装饰挂好之后第一次移进来时才认得出有哪些元素
       const r = now.card.getBoundingClientRect();
@@ -272,7 +200,6 @@ export function mountInteractions({ deck, pages, jump, render, current }) {
       wake();
     });
     listen(deck, "pointerleave", () => ((nx = ny = 0), wake()));
-    listen(deck, "scroll", wake, { passive: true });
   }
 
   // 压痕：卡里能按的地方按下去缩一点、压出一圈内阴影，松手弹回来
@@ -329,15 +256,12 @@ export function mountInteractions({ deck, pages, jump, render, current }) {
     pp.card.dispatchEvent(new CustomEvent("persona:evidence", { bubbles: true, detail: { index: Number(b.dataset.ps) } }));
   });
 
-  return () => {
+  const stop = () => {
     stops.forEach((f) => f());
     cancelAnimationFrame(raf);
     cancelAnimationFrame(magRaf);
     timers.forEach(clearTimeout);
     pages.forEach((p) => {
-      settle(p);
-      p.offset = p.fling = null;
-      p.card.classList.remove("is-drag");
       const f = p.pg.querySelector(".frame");
       if (f) {
         f.style.transform = "";
@@ -345,4 +269,10 @@ export function mountInteractions({ deck, pages, jump, render, current }) {
       }
     });
   };
+  // 翻页引擎认出「点了一下」时叫这个：这一轮开了盖章才盖
+  stop.tap = (p, e) => {
+    if (enabled.has("stamp") && p?.card) imprint(p, e);
+  };
+  stop.refresh = () => refresh();
+  return stop;
 }

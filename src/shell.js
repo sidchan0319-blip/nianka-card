@@ -61,30 +61,38 @@ export function mountShell({ el, chapters, onJump }) {
   el.classList.add("sh");
   el.prepend(soft, sharp);
   el.append(fan);
-  let focusT = 0;
   const api = {
     angle,
     sheets,
     fan,
     // 第 i 章在前面
     set(i) {
+      api.mark(i);
+      api.rotate(-angle(i));
+    },
+    // 哪一章的纸在前面
+    mark(i) {
       sheets.forEach((s, k) => {
         s.classList.toggle("is-front", k === i);
         s.style.zIndex = k === i ? "99" : String(k + 1);
       });
-      rot.style.transform = `rotate(${-angle(i)}deg)`;
     },
-    // 纸扇恢复清晰：星图虚化层退开一会儿，再回来
-    focus(ms = 430) {
-      el.classList.add("sh-focus");
-      clearTimeout(focusT);
-      focusT = setTimeout(() => el.classList.remove("sh-focus"), ms);
+    // 整把扇子转到这个角度。翻页引擎一帧一帧地叫它，这时不走路上的过渡，转到哪就是哪
+    rotate(deg) {
+      rot.style.transform = `rotate(${deg}deg)`;
+    },
+    // 纸扇恢复清晰（换章的整段路上都清晰），停下之后星图虚化层再回来
+    focus(on) {
+      el.classList.toggle("sh-focus", Boolean(on));
     },
     blur(on) {
       el.classList.toggle("sh-blur", on);
     },
+    // 翻页引擎接管纸扇：它每帧给角度，过渡关掉
+    live(on) {
+      fan.classList.toggle("is-live", Boolean(on));
+    },
     destroy() {
-      clearTimeout(focusT);
       soft.remove();
       sharp.remove();
       fan.remove();

@@ -181,11 +181,25 @@
 .viewer.sh .swipe-hint { color: rgba(243, 238, 228, .7); }
 .viewer.is-intro .hud, .viewer.is-intro .nav-btn, .viewer.is-intro .deck { opacity: 0; pointer-events: none; } /* 菜单退场 */
 
-/* 换章：旧卡缩回原槽，新卡从槽里抽出来。动画盖过脚本每帧写的行内 transform */
-.viewer.sh .card.is-retract { animation: shRetract .26s cubic-bezier(.4, 0, .8, .6) forwards; }
-.viewer.sh .card.is-extract { animation: shExtract .3s cubic-bezier(.2, .9, .28, 1.1) backwards; }
-@keyframes shRetract { to { transform: translateY(-46vh) scale(.5) rotate(-3deg); opacity: 0; filter: blur(2px); } }
-@keyframes shExtract { from { transform: translateY(-40vh) scale(.55) rotate(2deg); opacity: 0; filter: blur(3px); } }
+/* ---------- 翻页：页面叠在一起，只有一个进度（src/turn.js） ---------- */
+/* 不滚动：手指动多少页面走多少。双指缩放留给系统，单指的拖动都交给翻页 */
+.viewer.sh .deck { overflow: hidden; touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; }
+.viewer.sh .deck img { -webkit-user-drag: none; } /* 按在照片上拖是翻页，不是拖图 */
+.viewer.sh .vpage { position: absolute; inset: 0; height: auto; perspective: 1900px; } /* 旧卡绕自己顶上那条边翻起来，透视原点在页面正中 */
+.viewer.sh .vpage.is-turn .vpage-inner { will-change: transform, opacity; backface-visibility: hidden; } /* 翻过 90° 之后不再画背面 */
+/* 压在下面还没翻到的那张暗一点，翻的过程中亮起来 */
+.viewer.sh .deck .card::after { content: ""; position: absolute; inset: 0; z-index: 5; border-radius: inherit; background: #070d1f; opacity: var(--shade, 0); pointer-events: none; }
+/* 连接物（两张卡共用的那张照片、那行类别标签）走的那一层：两头和真的一模一样，中间才看得见它 */
+.turn-layer { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+/* 新卡上压着照片的那些东西的克隆：照片落位以后在它上面淡回来，交还时换成真的（src/turn.js） */
+.turn-deco { position: absolute; inset: 0; pointer-events: none; will-change: opacity; }
+.turn-ghost { position: absolute; transform-origin: 50% 50%; will-change: transform; }
+.turn-ghost > * { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.tg-clip { overflow: hidden; }
+.turn-ghost > .tg-paper { inset: -8px -14px; border-radius: 9px; box-shadow: 0 10px 22px rgba(0, 0, 0, .3); opacity: 0; } /* 飞在半空的标签底下那张纸 */
+.tg-clip > * { position: absolute; will-change: transform, opacity; }
+/* 翻页引擎一帧一帧地转纸扇，这时关掉路上的过渡 */
+.sh-fan.is-live .sh-fan-rot { transition: none; }
 
 /* ---------- 年报外壳：入场（书桌 -> 星图纸扇） ---------- */
 .sh-intro { position: absolute; inset: 0; z-index: 9; overflow: hidden; }

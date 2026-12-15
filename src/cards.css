@@ -198,7 +198,7 @@
    动画走 translate / rotate / scale 这几个独立属性，元素自己的 transform（邮票的倾角、磁吸位移）不受影响。 */
 .deck .card .m-in { opacity: 0; }
 .deck .card.is-active .m-in { animation: var(--m, mRise) var(--dur, .9s) var(--me, cubic-bezier(.22,.61,.36,1)) both; animation-delay: var(--d, 0ms); }
-.deck .card.is-out .m-in { animation: mOut .46s cubic-bezier(.5, 0, .72, .3) both; animation-delay: var(--od, 0ms); }
+/* 进场动画挂上就暂停，翻页引擎按同一个进度一帧帧地刷（src/turn.js）。离开的卡不散场，整张翻走 */
 @keyframes cardGrow { from { opacity: 1; transform: scaleY(0); } to { opacity: 1; transform: scaleY(1); } }
 @keyframes cardGrowX { from { opacity: 1; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
 @keyframes mRise { from { opacity: 0; translate: 0 var(--fy, 18px); } to { opacity: 1; translate: 0 0; } }
@@ -235,7 +235,6 @@
   56% { translate: calc(var(--fx, -20px) * .16) 0; clip-path: inset(-20px -20px -20px -20px); }
   100% { opacity: 1; translate: 0 0; clip-path: inset(-20px -20px -20px -20px); } }
 @keyframes mZoom { from { opacity: .2; scale: 1.14; } to { opacity: 1; scale: 1; } }
-@keyframes mOut { to { opacity: 0; translate: var(--ox, 0px) var(--oy, -70px); rotate: var(--orot, 0deg); scale: .94; } }
 @media (prefers-reduced-motion: reduce) {
   .deck .card .m-in, .deck .card .rv, .deck .card .grow, .deck .card .growx { opacity: 1; animation: none !important; }
 }

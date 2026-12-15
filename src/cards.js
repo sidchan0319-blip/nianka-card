@@ -336,8 +336,9 @@ const img = (ctx, idx) => {
   if (!src) return h("div", { class: "ph-empty" });
   // 识别出敏感信息（手机号、证件号……）的图，在贺卡里也要把那一块盖住，导出的图同样带着盖
   const regions = ctx?.masks?.[idx];
-  if (!regions?.length) return h("img", { src, alt: "" });
-  return h("span", { class: "imw" }, h("img", { src, alt: "", onload: (e) => placeMasks(e.currentTarget.parentElement) }), regions.map((r) => h("i", { class: "im-mask", "data-r": JSON.stringify([r.x, r.y, r.w, r.h]) })));
+  // data-photo 记着这是第几张图：翻页时相邻两张卡用的是同一张，就让它自己飞过去（翻页引擎按这个认）
+  if (!regions?.length) return h("img", { src, alt: "", "data-photo": String(idx) });
+  return h("span", { class: "imw", "data-photo": String(idx) }, h("img", { src, alt: "", onload: (e) => placeMasks(e.currentTarget.parentElement) }), regions.map((r) => h("i", { class: "im-mask", "data-r": JSON.stringify([r.x, r.y, r.w, r.h]) })));
 };
 
 // 敏感区域是相对原图的比例；图片按 cover 裁切铺满后，要换算到显示框上
