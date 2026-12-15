@@ -8,6 +8,7 @@ import { toast } from "./ui.js";
 import { credit } from "./api.js";
 import { seeded } from "./motion.js";
 import { YEAR, buildProfile, writeProfile, loadProfiles, previousProfile, selectedCount } from "./profile.js";
+const year = () => Number(state.year) || YEAR; // 示例是 2026；真实总结的年份由本人选
 
 const SCALE = 3; // 3 倍：3:4 的页面是 1440×1920
 const PALETTE = { paper: "#F3EEE4", ink: "#1B1A18", accent: "#D8402C" };
@@ -35,14 +36,14 @@ function cover(pf, total, prev) {
     h("div", { class: "airmail" }),
     h("div", { class: "cov-in" },
       h("header", { class: "cov-top" },
-        h("div", { class: "addr" }, h("span", { class: "micro", text: "TO" }), h("b", { text: `${YEAR + 1} 的我` })),
+        h("div", { class: "addr" }, h("span", { class: "micro", text: "TO" }), h("b", { text: `${year() + 1} 的我` })),
         h("div", { class: "addr" }, h("span", { class: "micro", text: "FROM" }), h("b", { text: "这一年的记录" })),
-        h("div", { class: "stamp" }, h("span", { class: "y", text: String(YEAR) }), h("span", { class: "s", text: "年度画像" })),
+        h("div", { class: "stamp" }, h("span", { class: "y", text: String(year()) }), h("span", { class: "s", text: "年度画像" })),
         pm),
       h("div", { class: "cov-mid" },
         h("p", { class: "eyebrow", text: "跨 App 年度画像" }),
         // 大字是记录最多的几个类目（从画像的类目维度里来），一句话说明放在下面
-        h("h1", { class: "theme", "data-maxl": "2" }, (pf.dimensions || []).filter((d) => d.key.startsWith("c:")).map((d) => d.label).slice(0, 3).join("、") || String(YEAR)),
+        h("h1", { class: "theme", "data-maxl": "2" }, (pf.dimensions || []).filter((d) => d.key.startsWith("c:")).map((d) => d.label).slice(0, 3).join("、") || String(year())),
         h("p", { class: "pf-one" }, pf.oneLine),
         h("p", { class: "micro pf-first", text: prev ? `和 ${prev.year} 年的那一份放在一起看。` : "这是你的第一份画像。" })),
       h("footer", { class: "cov-foot" },
@@ -156,11 +157,11 @@ function end(pf, prev, n, total) {
 export async function profilePdf() {
   let pf = null;
   try {
-    pf = state.analysis ? writeProfile() : loadProfiles().years[YEAR];
+    pf = state.analysis ? (state.plan?.demo || state.analysis.demo ? buildProfile() : writeProfile()) : loadProfiles().years[year()];
   } catch {}
   if (!pf?.dimensions?.length && state.analysis) pf = buildProfile();
   if (!pf?.dimensions?.length) throw new Error("画像还没有生成，先做一次贺卡");
-  const prev = previousProfile(YEAR);
+  const prev = previousProfile(year());
   // 有内容层的判断时，在维度页后面多一页；旧版画像没有这一页
   const pages = [cover(pf, 0, prev), dims(pf, 1, 0, pf.seed || state.seed), ...(pf.traits?.length ? [likes(pf, 2, 0)] : []), ...(prev ? [growth(pf, prev, 3, 0)] : []), end(pf, prev, 0, 0)];
   pages.forEach((p, i) => p.querySelectorAll(".pg").forEach((pg) => (pg.textContent = `${i + 1} / ${pages.length}`)));
@@ -179,7 +180,7 @@ export async function profilePdf() {
 export async function saveProfilePdf() {
   toast("正在生成画像 PDF……");
   const blob = await profilePdf();
-  download(blob, `我的年度画像-${YEAR}.pdf`);
+  download(blob, `我的年度画像-${year()}.pdf`);
 }
 
 // 最小的 PDF 1.4：目录、页面树、每页一条内容流（把图铺满整页）和一张 DCTDecode 的 JPEG。
@@ -208,7 +209,7 @@ function buildPdf(imgs, w, h) {
     object(iid, `<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.data.length} >>\nstream\n`, im.data);
   });
   const info = 3 + count * 3;
-  object(info, `<< /Title (Nianka Profile ${YEAR}) /Producer (nianka-card) /CreationDate (D:${new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14)}Z) >>\n`);
+  object(info, `<< /Title (Nianka Profile ${year()}) /Producer (nianka-card) /CreationDate (D:${new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14)}Z) >>\n`);
   const xref = pos;
   let table = `xref\n0 ${info + 1}\n0000000000 65535 f \n`;
   for (let i = 1; i <= info; i++) table += `${String(offs[i]).padStart(10, "0")} 00000 n \n`;

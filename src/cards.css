@@ -399,3 +399,19 @@
 .pf-notes { display: grid; gap: 5px; margin: 12px 0 14px; font-size: 12.5px; line-height: 1.55; color: var(--ink-70); }
 .pf-notes li { position: relative; padding-left: 12px; }
 .pf-notes li::before { content: ""; position: absolute; left: 0; top: .66em; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-45); }
+
+/* ---------- 年度人格：一句称号、一句短评、点得开的依据 ---------- */
+.l-persona .seal { position: absolute; z-index: 2; top: 34px; right: 34px; width: 92px; height: 92px; border-radius: 24px; background: var(--accent); color: var(--accent-ink); transform: translate(4px, 6px) rotate(6deg); display: grid; place-content: center; text-align: center; }
+.l-persona .seal b { font-family: var(--f-display); font-size: 40px; line-height: 1; font-weight: 400; }
+.l-persona .seal i { margin-top: 4px; font-style: normal; font-size: 9px; font-weight: 600; letter-spacing: .2em; }
+.l-persona .theme { margin: 26px 118px 0 0; font-size: 52px; line-height: 1.12; }
+.l-persona .ps-blurb { margin: 18px 0 0; font-size: 17px; line-height: 1.55; color: var(--ink-86); }
+.l-persona .kw { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 14px; }
+.l-persona .kw span { padding: 7px 14px; border: 1.5px solid var(--ink-22); border-radius: 999px; font-size: 13px; font-weight: 600; }
+.l-persona .ps-evs { list-style: none; margin: auto 0 20px; padding: 0; display: grid; gap: 8px; }
+.l-persona .ps-ev { display: flex; align-items: baseline; gap: 8px; width: 100%; margin: 0; padding: 12px 16px; border-radius: 18px; background: var(--ink-06); text-align: left; font: inherit; font-size: 14px; color: inherit; }
+.l-persona button.ps-ev { border: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.l-persona button.ps-ev:hover { background: var(--ink-10); }
+.l-persona .ps-ev b { font-weight: 600; }
+.l-persona .ps-ev span { font-size: 12px; color: var(--ink-70); }
+.l-persona .cf { margin-top: auto; }

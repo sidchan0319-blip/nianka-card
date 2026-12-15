@@ -2,8 +2,11 @@
 // 每个维度、每条判断都回到具体的亮点；数值是归纳出来的倾向度，不是平台给的原始数据。
 import { state } from "./store.js";
 
-export const YEAR = 2026;
+export const YEAR = 2026; // 示例素材的年份；真实总结的年份由本人选（state.year），没选就是今年
 const KEY = "nianka.profile.v1";
+const yearNow = () => Number(state.year) || new Date().getFullYear();
+// 标成「工作需要」「被动听的」的亮点不拿来说口味
+const active = (x) => x && x.include !== false && x.mood !== "work" && x.mood !== "passive";
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
@@ -75,8 +78,10 @@ function verbOf(it) {
 
 // 只看 analysis，不碰界面：画像和签卡都用它
 export function tastes(a = {}) {
-  const hls = (Array.isArray(a.highlights) ? a.highlights : []).filter((x) => x && x.include !== false && x.id);
-  const items = (Array.isArray(a.items) ? a.items : []).filter(Boolean);
+  const hls = (Array.isArray(a.highlights) ? a.highlights : []).filter((x) => active(x) && x.id);
+  // 被标掉的亮点用过的素材，也不再从里面读内容
+  const used = new Set(hls.flatMap((x) => (x.sourceImages || []).map(Number)));
+  const items = (Array.isArray(a.items) ? a.items : []).filter((it) => it && (!used.size || used.has(Number(it.index))));
   const text = (x) => [x?.title, x?.keyInfo, x?.rawData, x?.copy].filter(Boolean).join(" ");
   const flat = (s) => String(s ?? "").replace(/[\s《》“”"'‘’·，。、；！？,.!?;:：「」（）()]/g, "").toLowerCase();
   // 一段内容落在哪几条亮点里：先找文字里提到它的，没有就找用了这张素材的，再没有就回到全部亮点
@@ -236,7 +241,8 @@ export function tastes(a = {}) {
 // 全部从 state.analysis 里算，没有写死的维度模板。
 export function buildProfile() {
   const a = state.analysis || {};
-  const hls = (Array.isArray(a.highlights) ? a.highlights : []).filter((x) => x && x.include !== false && x.id);
+  const year = yearNow();
+  const hls = (Array.isArray(a.highlights) ? a.highlights : []).filter((x) => active(x) && x.id);
   const conns = (Array.isArray(a.connections) ? a.connections : []).filter((c) => c && c.include !== false);
   const items = Array.isArray(a.items) ? a.items : [];
   const byIdx = new Map(items.map((it) => [Number(it.index), it]));
@@ -322,7 +328,7 @@ export function buildProfile() {
     ? [...new Set(byPri.map((t) => t.keyword))].slice(0, 5)
     : [...new Set([...said.slice(0, 3), ...catDims.map((d) => d.label).filter((l) => l !== "其他")])].slice(0, 5);
 
-  const prev = previousProfile(YEAR);
+  const prev = previousProfile(year);
   const growth = prev
     ? dimensions.map((d) => {
         const o = (prev.dimensions || []).find((x) => x?.key === d.key);
@@ -334,7 +340,7 @@ export function buildProfile() {
 
   // 画像里只留判断本身；tags、pref 这些给签卡用的字段不存
   const traits = byPri.slice().sort((x, y) => y.strength - x.strength).map(({ key, label, statement, evidence, strength }) => ({ key, label, statement, evidence, strength }));
-  return { schema: 1, year: YEAR, generatedAt: new Date().toISOString(), seed: state.seed || 0, oneLine, keywords, dimensions, traits, growth };
+  return { schema: 1, year, generatedAt: new Date().toISOString(), seed: state.seed || 0, oneLine, keywords, dimensions, traits, growth };
 }
 
 // ---------- 本地逐年累积 ----------
@@ -346,18 +352,19 @@ export function loadProfiles() {
   return { years: {} };
 }
 
-export function previousProfile(year = YEAR) {
+export function previousProfile(year = yearNow()) {
   const years = loadProfiles().years;
   const past = Object.keys(years).map(Number).filter((y) => y < year && Array.isArray(years[y]?.dimensions));
   return past.length ? years[Math.max(...past)] : null;
 }
 
-// 每次生成之后写一次；浏览器不让存（无痕模式、空间满了）也不影响别的功能
+// 每次生成之后写一次；浏览器不让存（无痕模式、空间满了）也不影响别的功能。示例不写：它不是这个人的真实记录
 export function writeProfile() {
+  if (state.plan?.demo || state.analysis?.demo) return null;
   try {
     const store = loadProfiles();
     const profile = buildProfile();
-    store.years[YEAR] = profile;
+    store.years[profile.year] = profile;
     localStorage.setItem(KEY, JSON.stringify({ years: store.years }));
     return profile;
   } catch (e) {
@@ -367,4 +374,4 @@ export function writeProfile() {
 }
 
 // 这次勾选的亮点条数：PDF 上的说明要用
-export const selectedCount = () => (state.analysis?.highlights || []).filter((x) => x && x.include !== false).length;
+export const selectedCount = () => (state.analysis?.highlights || []).filter((x) => active(x)).length;

@@ -1,7 +1,7 @@
 // 动效：每次生成抽一个种子（state.seed），入场方向、时序、装饰位置都从种子长出来。
 // 浏览同一套贺卡时种子不变，换一套才换。只在全屏翻卡里挂，整理台、编辑预览和导出都不带。
 import { h } from "./util.js";
-import { CARD_W, CARD_H, postmarkSvg } from "./cards.js";
+import { CARD_W, CARD_H, postmarkSvg, yearOnCard } from "./cards.js";
 
 export const rollSeed = () => {
   const u = new Uint32Array(1);
@@ -122,7 +122,7 @@ function decoNode(type, r, i, sig) {
     case "tape":
       return h("i", { class: "dc dc-tape", style: tilt((r() < 0.5 ? -1 : 1) * (26 + r() * 18)) });
     case "stamp":
-      return h("div", { class: "stamp deco dc", style: tilt((r() - 0.5) * 20) }, h("span", { class: "y", text: "2026" }), h("span", { class: "s", text: "贺卡" }));
+      return h("div", { class: "stamp deco dc", style: tilt((r() - 0.5) * 20) }, h("span", { class: "y", text: String(yearOnCard()) }), h("span", { class: "s", text: "贺卡" }));
     case "post": {
       const s = postmarkSvg();
       s.setAttribute("class", "postmark deco dc");
@@ -130,7 +130,7 @@ function decoNode(type, r, i, sig) {
       return s;
     }
     case "stub":
-      return h("div", { class: `dc dc-stub ${r() < 0.5 ? "left" : "right"}` }, h("span", { text: `№ ${sig} · 2026` }));
+      return h("div", { class: `dc dc-stub ${r() < 0.5 ? "left" : "right"}` }, h("span", { text: `№ ${sig} · ${yearOnCard()}` }));
     case "no":
       return h("span", { class: "dc dc-no", text: `N° ${pad2(i + 1)}` });
     default:

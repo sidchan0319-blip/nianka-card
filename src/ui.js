@@ -53,7 +53,7 @@ export function button(label, { variant = "", icon: ic = null, size = "", onClic
 }
 
 // ---------- 顶栏 ----------
-const TITLES = { collect: "整理我的 2026", analyze: "正在读你的 2026", highlights: "先确认，再做贺卡", grid: "整理台" };
+const TITLES = { collect: "整理我的记录", analyze: "正在读你的记录", highlights: "先确认，再做贺卡", questions: "问你几句", grid: "整理台" };
 export function renderTopbar() {
   const bar = document.getElementById("topbar");
   if (!bar) return;

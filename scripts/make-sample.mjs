@@ -107,6 +107,21 @@ const pages = {
       <div class="tile" style="margin-top:12px;background:#fff;font-family:'Songti SC',serif"><b style="font-size:18px">《我在北京送快递》</b><span>年度之书 · 读了 3 遍</span></div>
       <div class="foot">阅读时长按 App 内阅读记录统计，不含纸书</div>
     </div>` },
+  "s-film": { bg: "#101418", fg: "#EEE9DF", hot: "#D9A441", html: `
+    <div class="page" style="background:#101418;color:#EEE9DF">
+      <div class="brand">光影 · 2026 年度观影</div>
+      <div class="h">今年的 31 部，<br>一半是夜里看的</div>
+      <div class="num" style="font-size:128px;margin-top:18px;color:#D9A441">31<span class="unit">部</span></div>
+      <div class="tiles">
+        <div class="tile"><b>96</b><span>小时 · 累计观影</span></div>
+        <div class="tile"><b>11</b><span>月 · 看得最多（7 部）</span></div>
+      </div>
+      <div class="row"><span class="rank">01</span><div class="meta"><b>年度导演 · 希区柯克</b><span>4 部 · 《后窗》《迷魂记》《惊魂记》各看了两遍</span></div><span class="cnt"></span></div>
+      <div class="row"><span class="rank">02</span><div class="meta"><b>《后窗》</b><span>希区柯克 · 1954</span></div><span class="cnt">2 遍</span></div>
+      <div class="row"><span class="rank">03</span><div class="meta"><b>《迷魂记》</b><span>希区柯克 · 1958</span></div><span class="cnt">2 遍</span></div>
+      <div class="row"><span class="rank">04</span><div class="meta"><b>《惊魂记》</b><span>希区柯克 · 1960</span></div><span class="cnt">2 遍</span></div>
+      <div class="foot">统计范围：1 月 1 日至 12 月 15 日，不含短剧集</div>
+    </div>` },
 };
 
 await mkdir(out, { recursive: true });
@@ -129,6 +144,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
 const page = await ctx.newPage();
 for (const [name, p] of Object.entries(pages)) {
+  if (process.env.ONLY && name !== process.env.ONLY) continue;
   await page.setContent(`<style>${fontCss}${base}${p.css || ""}</style>${p.html}`);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(out, `${name}.jpg`), type: "jpeg", quality: 84 });

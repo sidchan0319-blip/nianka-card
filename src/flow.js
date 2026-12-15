@@ -1,13 +1,14 @@
 // 流程页：素材整理 -> 分析进度 -> 确认亮点。真实的识别与设计请求也从这里发起。
-import { state, setState, subscribe } from "./store.js";
+import { state, setState, subscribe, yearOf } from "./store.js";
 import { go, show, actions } from "./router.js";
-import { h, sleep } from "./util.js";
+import { h, sleep, deepClone } from "./util.js";
 import { button, icon, toast, sheet, lightbox, maskStyle } from "./ui.js";
 import { addFiles, loadSample, removeImage, ImageError } from "./upload.js";
 import { analyze, design, ApiError } from "./api.js";
-import { SAMPLE_IMAGES, SAMPLE_NOTE } from "../shared/demo-data.js";
+import { SAMPLE_IMAGES, SAMPLE_NOTE, DEMO_ANALYSIS, DEMO_RECOGNITION, DEMO_PLAN } from "../shared/demo-data.js";
 import { buildFortune, freshSeed } from "./fortune.js";
 import { writeProfile } from "./profile.js";
+import { buildQuestions, buildPersona } from "./qa.js";
 
 const demo = () => state.status?.ai !== "ok";
 
@@ -43,6 +44,18 @@ function confirmSheet({ title, body, ok, cancel = "先不了" }) {
 }
 
 // ---------- 示例 ----------
+// 示例即时打开：不走识别和设计，直接用内置的结果，和当时演示模式返回的一模一样；全程标「示例」，不写进本人的历年档案
+function demoAnalysis() {
+  const data = deepClone({ ...DEMO_ANALYSIS, items: DEMO_RECOGNITION, demo: true });
+  for (const x of data.highlights || []) x.include = true;
+  for (const x of data.connections || []) x.include = true;
+  for (const it of data.items || []) {
+    const im = state.images[it.index];
+    if (im && Array.isArray(it.sensitiveRegions) && it.sensitiveRegions.length) im.mask = it.sensitiveRegions.filter((r) => [r.x, r.y, r.w, r.h].every((n) => Number.isFinite(n))).map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.h, type: r.type || "敏感信息" }));
+  }
+  return data;
+}
+
 export async function startSample() {
   if (state.busy) return;
   if (state.images.some((i) => !i.sample) && !(await confirmSheet({ title: "换成示例素材？", body: "你现在上传的图片会被示例替换掉。", ok: "换成示例" }))) return;
@@ -53,18 +66,17 @@ export async function startSample() {
     setState({ busy: false });
     return toast("示例素材没有加载出来，刷新页面再试一次", { type: "error" });
   }
-  // 看示例 = 直接走完整条流程，进度照常显示，并标明是演示模式
-  try {
-    const data = await runAnalyze();
-    if (!data) return;
-    const plan = await runDesign();
-    if (plan) go("viewer");
-  } catch (e) {
-    console.error(e);
-    toast("示例没有走完，刷新页面再试一次", { type: "error" });
-  } finally {
-    setState({ busy: false });
-  }
+  const data = demoAnalysis();
+  setState({ analysis: data, year: 2026, questions: buildQuestions(data), answers: {}, seed: freshSeed(), entered: false, busy: false });
+  go("questions");
+}
+
+// 这份总结是哪一年：默认今年，可以往前选。卡片上的年份、档案存哪一年、和哪一年对照，都跟着它
+function yearField() {
+  const now = new Date().getFullYear();
+  const years = Array.from({ length: 5 }, (_, i) => now - i);
+  const sel = h("select", { class: "year-select", "aria-label": "这份总结是哪一年", onchange: (e) => setState({ year: Number(e.target.value) || null }) }, years.map((y) => h("option", { value: String(y), selected: y === yearOf() ? "" : null }, `${y} 年`)));
+  return h("label", { class: "field field-year" }, h("span", { class: "field-label" }, "这份总结是哪一年"), sel, h("span", { class: "field-hint", text: "卡片上的年份和落款跟着它；画像存进这一年的档案，明年可以对照。" }));
 }
 
 // ---------- 第一步：素材 ----------
@@ -108,6 +120,7 @@ export function mountCollect(opts = {}) {
         note,
         h("span", { class: "field-hint", text: "App 没记下来的事写在这里，AI 会把它和你的截图放在一起看。" }),
       ),
+      isSample ? null : yearField(),
       h(
         "ul",
         { class: "tips" },
@@ -244,7 +257,7 @@ const HINTS = ["正在整理你的旅行足迹……", "正在寻找你的年度
 
 // 发起识别，返回整理好的亮点；中途出错会停在进度页并给出出口
 export async function runAnalyze() {
-  const view = progressView({ title: "正在读你的 2026", steps: [["上传素材"], ["逐张识别"], ["整理成亮点"]], demoNote: "演示模式：接下来看到的是内置示例的结果，不是对你图片的实时分析。你的图片不会被分析，也不会被保存。" });
+  const view = progressView({ title: `正在读你的 ${yearOf()}`, steps: [["上传素材"], ["逐张识别"], ["整理成亮点"]], demoNote: "演示模式：接下来看到的是内置示例的结果，不是对你图片的实时分析。你的图片不会被分析，也不会被保存。" });
   show(view, "analyze", { keepScroll: true });
   view.set(0, "doing");
   let ctrl = new AbortController();
@@ -310,12 +323,12 @@ export async function runDesign() {
     view.say("做好了。");
     for (const c of data.cards || []) c.hidden = false;
     // 每次生成抽一个种子：入场动效、装饰、签卡的仪式和互动项都从它来，浏览这一套时不变。
-    // 设计结果有几张就是几张，末尾固定再追加一张签卡（不假设有身份卡，也不改章节和顺序）
+    // 设计结果有几张就是几张，不改章节和顺序；末尾再接上本机拼的两张：人格卡（证据够才有）和签卡
     const seed = freshSeed();
     const cards = [...(data.cards || [])];
     const plan = { ...data, cards, demo: Boolean(data.demo) };
-    cards.push(buildFortune(seed, plan));
-    setState({ plan, exported: false, seed });
+    cards.push(...localCards(plan, seed));
+    setState({ plan, exported: false, seed, entered: false });
     writeProfile(); // 画像跟着每次生成写进本机，逐年累积
     await sleep(350);
     return plan;
@@ -323,6 +336,36 @@ export async function runDesign() {
     view.fail(e);
     return null;
   }
+}
+
+// ---------- 本机拼的两张卡：人格卡、签卡 ----------
+// 人格卡跟在内容卡后面（年度身份是最后一张内容卡），签卡永远在最后。改答之后只重拼这两张，别的不动
+export function localCards(plan, seed = state.seed, { keepFortune } = {}) {
+  const a = state.analysis || {};
+  const out = [];
+  const p = buildPersona(a, state.questions, state.answers);
+  if (p) {
+    const accents = (plan?.cards || []).map((c) => c.palette?.accent).filter((x) => /^#[0-9a-f]{6}$/i.test(x || ""));
+    const ids = [...new Set((p.evidence || []).flatMap((e) => (e.ids ? e.ids : e.type === "highlight" && e.id ? [e.id] : [])))];
+    out.push({ id: "p1", layout: "persona", chapter: "年度人格", eyebrow: `${yearOf()} 年度人格`, title: p.title, blurb: p.blurb, keywords: p.keywords || [], evidence: p.evidence || [], source: ids, sourceLabel: "", palette: { paper: "#F3EEE4", ink: "#1B1A18", accent: accents[0] || "#D8402C" }, hidden: false });
+  }
+  const fortune = buildFortune(seed, plan, { keep: keepFortune });
+  if (keepFortune) {
+    fortune.hidden = !!keepFortune.hidden;
+    fortune.revealed = !!keepFortune.revealed; // 已经揭开过的，换完直接是结果
+  }
+  out.push(fortune);
+  return out;
+}
+// 改答、撤来源之后调它：人格卡和签卡原地换掉，画像跟着更新；不重跑识别和设计，也不多发请求
+export function applyLocal() {
+  const plan = state.plan;
+  if (!plan) return;
+  const oldF = plan.cards.find((c) => c.layout === "fortune");
+  const content = plan.cards.filter((c) => c.layout !== "persona" && c.layout !== "fortune");
+  plan.cards = [...content, ...localCards({ ...plan, cards: content }, plan.seed || state.seed, { keepFortune: oldF })];
+  if (!plan.demo && !state.analysis?.demo) writeProfile();
+  setState({ plan, exported: false });
 }
 
 // ---------- 第三步：确认亮点 ----------
@@ -357,7 +400,7 @@ export function mountHighlights() {
         "header",
         { class: "page-head" },
         h("p", { class: "kicker" }, h("i", { class: "kicker-dot" }), "第三步 · 确认年度亮点"),
-        h("h2", { class: "page-title", text: "先确认，这是不是你的 2026。" }),
+        h("h2", { class: "page-title", text: `先确认，这是不是你的 ${yearOf()}。` }),
         h("p", { class: "sub", text: "AI 把你的素材整理成了下面这些。说错了可以改，不想放上去的取消勾选。" }),
       ),
       a.demo ? h("p", { class: "inline-note", role: "note" }, icon("image", 16), h("span", { text: "演示模式：下面的亮点来自内置示例，不是对你图片的实时分析。" })) : null,
@@ -428,6 +471,13 @@ export function mountHighlights() {
               h("i"),
               h("span", { text: "单独做成一张贺卡" }),
             ),
+            h(
+              "label",
+              { class: "hl-mood" },
+              h("span", { text: "这条算" }),
+              h("select", { "aria-label": "这条记录算什么", onchange: (e) => (hl.mood = e.target.value || undefined) },
+                [["", "个人喜欢"], ["work", "工作需要"], ["passive", "被动听的、看的"], ["unsure", "说不准"]].map(([v, t]) => h("option", { value: v, selected: (hl.mood || "") === v ? "" : null }, t))),
+            ),
           ),
         );
         grow(copy);
@@ -473,4 +523,127 @@ export function mountHighlights() {
   // 忙碌状态变化时刷新按钮：跳到这一页时分析可能刚结束，不能让按钮一直灰着
   const unsub = subscribe(() => update());
   return { el, cleanup: unsub };
+}
+
+// ---------- 第三步半：问你几句 ----------
+const KIND_NAME = { film: "看片", music: "听歌", game: "游戏" };
+const NONE_TEXT = "都不是，我只是随手看的";
+
+// 一道题：问答页和做完之后的「改答」面板共用。每个选项下面写明选了它来年先推哪部，答案和结果的关系摆在明面上
+function questionField(q, { onDrop } = {}) {
+  const cur = state.answers[q.id];
+  const opts = [...q.options.map((o) => ({ v: o.tag, t: o.label, hint: `选它，来年先推《${o.picks[0]}》` })), { v: "none", t: NONE_TEXT, hint: "这一类不拿来说你的口味" }];
+  return h(
+    "form",
+    { class: "q", "data-id": q.id, onsubmit: (e) => e.preventDefault() },
+    h("div", { class: "q-head" }, h("b", { class: "q-kind", text: KIND_NAME[q.kind] || "" }), h("span", { class: "q-stem", text: q.stem })),
+    q.works.length ? h("div", { class: "q-works" }, ...q.works.map((w) => h("span", { class: "q-work" }, h("span", { text: `《${w.title}》` }), onDrop ? h("button", { type: "button", class: "q-drop", title: `不再用《${w.title}》这条来源`, "aria-label": `不再用《${w.title}》这条来源`, onclick: () => onDrop(q, w) }, icon("close", 12)) : null))) : null,
+    h(
+      "div",
+      { class: "q-opts", role: "radiogroup", "aria-label": q.stem },
+      ...opts.map((o) =>
+        h("label", { class: `q-opt${cur === o.v ? " on" : ""}` }, h("input", { type: "radio", name: q.id, checked: cur === o.v ? "" : null, onchange: () => setState({ answers: { ...state.answers, [q.id]: o.v } }) }), h("i"), h("span", null, h("b", { text: o.t }), h("em", { text: o.hint }))),
+      ),
+    ),
+  );
+}
+
+// 示例的整套方案：内置的 15 张 + 本机拼的人格卡和签卡，不走接口
+function demoPlan() {
+  const data = deepClone(DEMO_PLAN);
+  const cards = [...(data.cards || [])];
+  for (const c of cards) c.hidden = false;
+  const plan = { ...data, cards, demo: true };
+  const seed = freshSeed();
+  cards.push(...localCards(plan, seed));
+  setState({ plan, exported: false, seed, entered: false });
+  return plan;
+}
+
+export function mountQuestions() {
+  const a = state.analysis;
+  if (!a) return go("collect");
+  if (!Array.isArray(state.questions)) state.questions = buildQuestions(a);
+  const list = h("div", { class: "q-list" });
+  const empty = h("div", { class: "q-empty", hidden: "" }, icon("check", 18), h("p", { text: "没有要问的。你的记录里，暂时找不出「回答不同、来年推荐就不同」的地方，直接做贺卡就行。" }));
+  const goBtn = button("做成贺卡", { variant: "primary", size: "lg", icon: "spark", onClick: submit });
+  const count = h("span", { class: "count" });
+  const el = h(
+    "div",
+    { class: "page questions" },
+    h(
+      "main",
+      { class: "narrow" },
+      h(
+        "header",
+        { class: "page-head" },
+        h("p", { class: "kicker" }, h("i", { class: "kicker-dot" }), "问几句 · 答案会改变来年的推荐"),
+        h("h2", { class: "page-title", text: "有几处，答案不同，推荐就不同。" }),
+        h("p", { class: "sub", text: "问题只从你刚才确认的记录里来，最多三道。不想答就跳过；之后随时能改，改了只在本机重算，不重新识别。" }),
+      ),
+      a.demo ? h("p", { class: "inline-note", role: "note" }, icon("image", 16), h("span", { text: "示例：问题和推荐都来自内置的示例记录。" })) : null,
+      empty,
+      list,
+      h("p", { class: "fine", text: "工作需要、被动循环着播的记录，可以在上一步标掉，它们不会拿来说你的口味。" }),
+    ),
+    h("div", { class: "sticky-bar" }, h("button", { class: "btn btn-ghost", type: "button", onclick: () => go("highlights") }, icon("back", 16), h("span", { text: "返回亮点" })), count, goBtn),
+  );
+  function render() {
+    const qs = state.questions;
+    list.replaceChildren(...qs.map((q) => questionField(q, { onDrop: drop })));
+    list.hidden = !qs.length;
+    empty.hidden = qs.length > 0;
+  }
+  function update() {
+    const n = state.questions.filter((q) => state.answers[q.id]).length;
+    count.textContent = state.questions.length ? `已答 ${n} / ${state.questions.length}` : "不用答";
+    goBtn.disabled = state.busy;
+  }
+  // 撤来源：这条亮点不再参与，题重新出；答案只留还在的题、还在的选项
+  function drop(q, w) {
+    for (const hl of a.highlights || []) if (w.ids.includes(hl.id)) hl.include = false;
+    const prev = state.answers;
+    const next = {};
+    for (const q2 of buildQuestions(a)) {
+      const v = prev[q2.id];
+      if (v === "none" || q2.options.some((o) => o.tag === v)) next[q2.id] = v;
+    }
+    state.questions = buildQuestions(a);
+    state.answers = next;
+    render();
+    update();
+    toast(`已经不用《${w.title}》这条来源，题和推荐都重新算了`, { ms: 3600 });
+  }
+  async function submit() {
+    setState({ busy: true });
+    try {
+      const plan = a.demo ? demoPlan() : await runDesign();
+      setState({ busy: false });
+      if (plan) go("viewer");
+    } finally {
+      setState({ busy: false });
+    }
+  }
+  render();
+  const unsub = subscribe(update);
+  update();
+  return { el, cleanup: unsub };
+}
+
+// 做完贺卡之后改答：面板里改完按「更新」，人格卡、签卡和画像在本机重算；取消就恢复成打开前的样子
+export function openAnswerSheet({ onDone } = {}) {
+  const qs = state.questions || [];
+  const before = { ...state.answers };
+  let saved = false;
+  let s;
+  s = sheet({
+    title: "改一改我的回答",
+    subtitle: qs.length ? "改了只在本机重算人格卡和来年推荐，别的不动。" : "",
+    className: "sheet-answers",
+    body: qs.length ? h("div", { class: "q-list in-sheet" }, ...qs.map((q) => questionField(q))) : h("p", { class: "sheet-text", text: "这次没有要问的：记录里找不出答案不同、推荐就不同的地方。" }),
+    actions: [button("取消", { onClick: () => s.close() }), button("更新贺卡", { variant: "primary", onClick: () => { saved = true; s.close(); applyLocal(); onDone?.(); } })],
+    onClose: () => {
+      if (!saved) setState({ answers: before });
+    },
+  });
 }

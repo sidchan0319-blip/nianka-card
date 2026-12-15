@@ -22,6 +22,7 @@ export const SAMPLE_IMAGES = [
   { file: "p-live.jpg", name: "IMG_1121.jpg", kind: "photo" },
   { file: "p-shoes.jpg", name: "IMG_0266.jpg", kind: "photo" },
   { file: "p-books.jpg", name: "IMG_0530.jpg", kind: "photo" },
+  { file: "s-film.jpg", name: "光影-年度观影.jpg", kind: "report" },
 ];
 
 const LISTEN_MONTHS = [520, 610, 580, 702, 660, 735, 690, 808, 742, 905, 1420, 1470];
@@ -106,6 +107,17 @@ export const DEMO_RECOGNITION = [
   { index: 13, type: "photo", category: "音乐", subject: "演唱会人群剪影与灯光", period: "未知", summary: "现场演出照片。" },
   { index: 14, type: "photo", category: "生活", subject: "楼梯上的一双跑鞋", period: "未知", summary: "跑鞋特写。" },
   { index: 15, type: "photo", category: "阅读", subject: "摊开的书页特写", period: "未知", summary: "书页特写。" },
+  {
+    index: 16, type: "app_report", platform: "光影", category: "影视", period: "2026.01.01 – 12.15",
+    facts: [
+      { label: "看过", value: 31, unit: "部", raw: "31 部" }, { label: "累计观影", value: 96, unit: "小时", raw: "96 小时" },
+      { label: "年度导演", value: "希区柯克", raw: "希区柯克 · 4 部" },
+    ],
+    items: [
+      { label: "后窗", sub: "希区柯克", value: 2 }, { label: "迷魂记", sub: "希区柯克", value: 2 }, { label: "惊魂记", sub: "希区柯克", value: 2 },
+    ],
+    summary: "看过 31 部电影，96 小时；年度导演希区柯克，《后窗》《迷魂记》《惊魂记》各看了两遍。",
+  },
 ];
 
 export const DEMO_ANALYSIS = {
@@ -121,6 +133,7 @@ export const DEMO_ANALYSIS = {
     { id: "h9", category: "阅读", title: "读完 17 本书", keyInfo: "326 小时 · 年度之书《我在北京送快递》", rawData: "17 本 / 326 小时 / 最长一天 6 月 12 日 4.5 小时", sourceImages: [5], copy: "17 本，326 小时。", standalone: true, issues: ["阅读时长不含纸书"] },
     { id: "h10", category: "音乐", title: "第一次去现场", keyInfo: "11 月 · 演唱会照片", rawData: "演唱会人群照片；同月听歌 1,420 分钟为全年最高", sourceImages: [13, 2], copy: "11 月，你第一次去了现场。", standalone: true, issues: ["照片没有拍摄日期，「11 月」来自它与月度听歌的重合，请你确认"] },
     { id: "h11", category: "出行", title: "12 月的东京", keyInfo: "第一次出国", rawData: "出行报告 12.19 东京「第一次出国」；夜景照片", sourceImages: [3, 12], copy: "第一次一个人出国。", standalone: true, issues: [] },
+    { id: "h12", category: "影视", title: "看了三部希区柯克", keyInfo: "《后窗》《迷魂记》《惊魂记》 · 各两遍", rawData: "光影年报：看过 31 部、96 小时；年度导演希区柯克；《后窗》《迷魂记》《惊魂记》各 2 遍", sourceImages: [16], copy: "31 部里，有 3 部是同一个导演。", standalone: false, issues: ["「各看两遍」来自片单旁边的次数，统计到 12 月 15 日"] },
   ],
   connections: [
     { id: "c1", title: "6 月，你把路上的时间给了书桌", evidence: ["h7", "h9"], detail: "跑步 12 公里，全年最低；阅读 46 小时，全年最高。", caution: "只是时间上的重合，不一定是因果。" },

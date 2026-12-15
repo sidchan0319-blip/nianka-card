@@ -4,10 +4,10 @@ import { h, fmt, normalizePalette, rgbCss } from "./util.js";
 export const CARD_W = 480;
 export const CARD_H = { "3:4": 640, "9:16": 853.3333 };
 export const EXPORT_PX = { "3:4": { w: 1440, h: 1920 }, "9:16": { w: 1080, h: 1920 } };
-export const LAYOUTS = ["cover", "stat", "ranking", "timeline", "route", "photo", "collage", "editorial", "quote", "split", "tiles", "identity", "fortune"];
+export const LAYOUTS = ["cover", "stat", "ranking", "timeline", "route", "photo", "collage", "editorial", "quote", "split", "tiles", "identity", "persona", "fortune"];
 const FALLBACK = { paper: [243, 238, 228], ink: [27, 26, 24], accent: [216, 64, 44] };
 // 版式的中文名，编辑面板里给普通人看
-export const LAYOUT_LABEL = { cover: "封面 · 寄给自己的信", stat: "超大数字", ranking: "榜单", timeline: "月度柱状", route: "路线图", photo: "整幅照片", collage: "照片拼贴", editorial: "杂志页", quote: "纯文字", split: "两次重合", tiles: "年度图鉴", identity: "年度身份卡", fortune: "猜你喜欢 · 最后一签" };
+export const LAYOUT_LABEL = { cover: "封面 · 寄给自己的信", stat: "超大数字", ranking: "榜单", timeline: "月度柱状", route: "路线图", photo: "整幅照片", collage: "照片拼贴", editorial: "杂志页", quote: "纯文字", split: "两次重合", tiles: "年度图鉴", identity: "年度身份卡", persona: "年度人格", fortune: "寄给来年 · 最后一签" };
 
 // 每种版式可编辑的字段（整理台 -> 编辑面板用）
 export const FIELDS = {
@@ -23,6 +23,7 @@ export const FIELDS = {
   split: ["eyebrow", "blocks", "body", "sourceLabel"],
   tiles: ["eyebrow", "title", "tiles"],
   identity: ["eyebrow", "lines", "stats", "keywords", "body"],
+  persona: ["eyebrow", "title", "blurb", "keywords"],
   // 签卡上的推荐由这次认出来的类别决定，整理台里只能改小标签和标题
   fortune: ["eyebrow", "title"],
 };
@@ -69,6 +70,8 @@ export function normalizeCard(c = {}) {
   if (Array.isArray(out.tiles)) out.tiles = out.tiles.filter((t) => t && t.v).slice(0, 4);
   if (Array.isArray(out.stats)) out.stats = out.stats.filter((t) => t && t.v).slice(0, 4);
   if (Array.isArray(out.keywords)) out.keywords = out.keywords.filter(Boolean).slice(0, 5);
+  if (Array.isArray(out.evidence)) out.evidence = out.evidence.filter((e) => e && (e.text || e.answer)).slice(0, 5);
+  if (typeof out.blurb === "string") out.blurb = out.blurb.replace(/\s+/g, " ").trim().slice(0, 120);
   if (out.layout === "fortune")
     out.groups = (Array.isArray(out.groups) ? out.groups : []).filter((g) => g && Array.isArray(g.candidates) && g.candidates.some((x) => x && x.title)).map((g) => ({ ...g, candidates: g.candidates.filter((x) => x && x.title), current: Number.isInteger(g.current) ? g.current : 0 }));
   return out;
@@ -82,6 +85,11 @@ function eyebrow(c, i = 0) {
 }
 
 // 落款写哪一家模型，由服务端如实告知（app.js 拿到接口状态后设置）。没拿到之前只写「智谱 GLM」
+let cardYear = 2026;
+export const setYear = (y) => {
+  if (Number(y)) cardYear = Number(y);
+};
+export const yearOnCard = () => cardYear;
 let creditShort = "智谱 GLM";
 export const setCredit = (short) => {
   if (short) creditShort = String(short).slice(0, 40);
@@ -106,7 +114,7 @@ export function postmarkSvg() {
     { viewBox: "0 0 150 74", fill: "none" },
     h("svg:circle", { cx: 37, cy: 37, r: 34, stroke: "var(--ink)", "stroke-width": 2 }),
     h("svg:circle", { cx: 37, cy: 37, r: 26, stroke: "var(--ink)", "stroke-width": 1.2 }),
-    h("svg:text", { x: 37, y: 35, "text-anchor": "middle", "font-size": 14, fill: "var(--ink)" }, "2026"),
+    h("svg:text", { x: 37, y: 35, "text-anchor": "middle", "font-size": 14, fill: "var(--ink)" }, String(cardYear)),
     h("svg:text", { x: 37, y: 50, "text-anchor": "middle", "font-size": 9, "letter-spacing": 1, fill: "var(--ink)" }, "12.31"),
     [14, 28, 42].map((y) => h("svg:path", { d: `M80 ${y} q 9 -7 18 0 t 18 0 t 18 0 t 18 0`, stroke: "var(--ink)", "stroke-width": 1.6 })),
   );
@@ -122,7 +130,7 @@ function motif(c) {
   const m = c.motif && c.motif !== "none" ? c.motif : null;
   if (!m) return null;
   if (m === "repeat") {
-    const word = c.repeatWord || (c.title || c.eyebrow || "2026").replace(/\s/g, "").slice(0, 6);
+    const word = c.repeatWord || (c.title || c.eyebrow || String(cardYear)).replace(/\s/g, "").slice(0, 6);
     return h("div", { class: "motif motif-repeat" }, Array.from({ length: 8 }, () => h("span", { text: word })));
   }
   if (m === "track") return h("div", { class: "motif" }, trackSvg(c));
@@ -160,7 +168,7 @@ B.cover = (c, ctx, page, total) =>
         { class: "cov-top" },
         h("div", { class: "addr rv", style: { "--i": "0" } }, h("span", { class: "micro", text: "TO" }), h("b", { text: c.to || "明年的我" })),
         h("div", { class: "addr rv", style: { "--i": "1" } }, h("span", { class: "micro", text: "FROM" }), h("b", { text: c.from || "这一年的我" })),
-        h("div", { class: "stamp rv", style: { "--i": "2" } }, h("span", { class: "y", text: "2026" }), h("span", { class: "s", text: "年度贺卡" })),
+        h("div", { class: "stamp rv", style: { "--i": "2" } }, h("span", { class: "y", text: String(cardYear) }), h("span", { class: "s", text: "年度贺卡" })),
         postmark("postmark rv", 3),
       ),
       h(
@@ -472,7 +480,7 @@ B.identity = (c, ctx, page, total) => {
   return h(
     "div",
     { class: "cin" },
-    h("div", rv(2, { class: "seal" }), h("b", { text: "2026" }), h("i", { text: "年度身份" })),
+    h("div", rv(2, { class: "seal" }), h("b", { text: String(cardYear) }), h("i", { text: "年度身份" })),
     eyebrow(c, 0),
     h("h2", { ...rv(1, { class: "theme" }), "data-maxl": "2" }, lines.join("\n")),
     h(
@@ -486,7 +494,29 @@ B.identity = (c, ctx, page, total) => {
   );
 };
 
-// ---------- 最后一签：猜你喜欢 ----------
+// ---------- 年度人格 ----------
+// 称号、短评、依据都由 qa.js 算好放在 spec 里，这里只负责画。分享图（ctx.share）里依据只留文字，不做按钮
+B.persona = (c, ctx, page, total) => {
+  const ev = (c.evidence || []).filter((e) => e && (e.text || e.answer)).slice(0, 4);
+  const share = Boolean(ctx.share);
+  const chip = (e, i) =>
+    share
+      ? h("li", { class: "ps-ev", text: e.answer ? `你选了「${e.answer}」` : e.text })
+      : h("li", null, h("button", { type: "button", class: "ps-ev", "data-ps": String(i), "data-dent": "", "aria-label": "看依据" }, e.answer ? [h("b", { text: e.answer }), h("span", { text: "你的回答" })] : h("b", { text: e.text })));
+  return h(
+    "div",
+    { class: "cin" },
+    h("div", rv(2, { class: "seal" }), h("b", { text: String(cardYear) }), h("i", { text: "年度人格" })),
+    eyebrow(c, 0),
+    h("h2", { ...rv(1, { class: "theme ps-title" }), "data-maxl": "2" }, c.title || ""),
+    c.blurb ? h("p", rv(3, { class: "ps-blurb" }), c.blurb) : null,
+    c.keywords?.length ? h("div", rv(5, { class: "kw" }), c.keywords.map((k) => h("span", { text: k }))) : null,
+    ev.length ? h("ul", rv(6, { class: "ps-evs" }), ...ev.map(chip)) : null,
+    foot(c, ctx, page, total),
+  );
+};
+
+// ---------- 最后一签：寄给来年 ----------
 // 推荐、仪式、互动项都在 spec 里（由 fortune.js 按这次的种子和认出来的类别生成），这里只负责画。
 // 揭开之前用一层仪式盖住结果；静态展示（整理台、导出）跳过仪式，直接是揭开后的样子。
 const at = (arr, i) => arr[((i % arr.length) + arr.length) % arr.length];
