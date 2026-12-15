@@ -242,9 +242,15 @@ export function mountDesk() {
     ["看示例", () => actions.sample?.(), demo && !progress && !stash],
     ["历年档案", archives, false],
   ];
-  const clear = progress || stash ? h("button", { type: "button", class: "dk-clear", onclick: async () => { if (await ask({ title: "清空这次的进度？", body: "图片、识别结果、贺卡和收起的进度都会清掉，历年档案不受影响。", ok: "清空" })) { resetProgress(); go("home", { keepScroll: true }); } } }, "清空进度") : null;
+  const onClear = async () => {
+    if (await ask({ title: "清空这次的进度？", body: "图片、识别结果、贺卡和收起的进度都会清掉，历年档案不受影响。", ok: "清空" })) {
+      resetProgress();
+      go("home", { keepScroll: true });
+    }
+  };
+  const clear = progress || stash ? h("button", { type: "button", class: "dk-clear", onclick: onClear }, "清空进度") : null;
   // 右侧窄栏：竖排。悬停或聚焦时一条细红线划过，文字点亮
-  const menu = h("nav", { class: "desk-menu", "aria-label": "开始" }, ...items.map(([t, fn, primary]) => h("button", { type: "button", class: `dk-link${primary ? " primary" : ""}`, onclick: fn }, h("i", { class: "dk-rule", "aria-hidden": "true" }), h("span", { text: t }))), clear ? h("button", { type: "button", class: "dk-link dk-clear", onclick: clear.onclick }, h("i", { class: "dk-rule", "aria-hidden": "true" }), h("span", { text: "清空进度" })) : null);
+  const menu = h("nav", { class: "desk-menu", "aria-label": "开始" }, ...items.map(([t, fn, primary]) => h("button", { type: "button", class: `dk-link${primary ? " primary" : ""}`, onclick: fn }, h("i", { class: "dk-rule", "aria-hidden": "true" }), h("span", { text: t }))), clear ? h("button", { type: "button", class: "dk-link dk-clear", onclick: onClear }, h("i", { class: "dk-rule", "aria-hidden": "true" }), h("span", { text: "清空进度" })) : null);
   // 手机上竖排菜单藏起来，改成桌面下面的按钮
   const actions2 = h("div", { class: "desk-actions" }, ...items.map(([t, fn, primary]) => h("button", { type: "button", class: `btn ${primary ? "btn-primary" : "btn-ghost"}`, onclick: fn }, h("span", { text: t }))), clear);
   // 手机：桌面在上，操作区在下（窄屏时竖排菜单藏起来，改用下面的按钮）

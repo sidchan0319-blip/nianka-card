@@ -17,7 +17,8 @@ export function paperOf(plan) {
 
 // 年度概览：每一类有几条记录、头一条说了什么；本人补充的单独列出；照片张数。没有的项不出
 export function buildOverview(a = {}, plan = {}) {
-  const hls = (Array.isArray(a.highlights) ? a.highlights : []).filter((x) => x && x.include !== false && x.id);
+  // 没有任何出处、也不是本人补充的条目不进概览（它多半连贺卡都做不成）
+  const hls = (Array.isArray(a.highlights) ? a.highlights : []).filter((x) => x && x.include !== false && x.id && ((x.sourceImages || []).length || fromNote(x)));
   if (!hls.length) return null;
   const by = new Map();
   for (const hl of hls) {
@@ -25,7 +26,8 @@ export function buildOverview(a = {}, plan = {}) {
     (by.get(k) || by.set(k, []).get(k)).push(hl);
   }
   const rows = [...by.entries()].sort((x, y) => y[1].length - x[1].length).slice(0, 6).map(([k, list]) => ({ k: NAME[k] || CATEGORY_FALLBACK, v: `${list.length} 条`, note: String(list[0].title || "").slice(0, 26) }));
-  const notes = hls.filter(fromNote).slice(0, 3).map((hl) => ({ k: "本人补充", v: "", note: String(hl.title || "").slice(0, 30), mine: true }));
+  // 最多 8 行（类别最多 6 行），再多就压到页脚上
+  const notes = hls.filter(fromNote).slice(0, Math.max(1, 8 - rows.length)).map((hl) => ({ k: "本人补充", v: "", note: String(hl.title || "").slice(0, 30), mine: true }));
   const photos = (Array.isArray(a.items) ? a.items : []).filter((it) => it?.type === "photo").length;
   if (photos) rows.push({ k: "照片", v: `${photos} 张`, note: "相册里的" });
   return {

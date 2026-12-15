@@ -15,7 +15,7 @@ export const state = {
   questions: [], // 核对之后、设计之前在本机出的题（qa.js）
   answers: {}, // 本人给的回答：题 id -> 选项的值（一颗基础键）；"none" 是「都不是」；没答是跳过
   qAt: 0, // 问答页停在第几题
-  linkNotes: {}, // 本人对「同月的两条记录有没有关系」的回答和补充：联系 id -> { yes, note }
+  linkNotes: {}, // 本人对「同月的两条记录有没有关系」的回答和补充：联系 id -> { yes, text }
   stash: null, // 看示例之前收起来的本人进度
   entered: false, // 这一套的入场（书桌 -> 星图纸扇）演过没有
   colophon: true,

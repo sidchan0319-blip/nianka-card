@@ -143,7 +143,10 @@
 .extra-item { display: grid; gap: 6px; font-size: 13px; color: var(--fg-2); }
 .thumb.is-dup img { opacity: .45; }
 .thumb.is-dup .thumb-tag { background: var(--accent); color: #fff; }
-.bar-left { display: flex; gap: 6px; }
+.bar-left { display: flex; gap: 6px; flex: none; }
+/* 上传页贴底这一条左边有两个按钮：手机上先收起计数，再窄就只留图标，右边的按钮不伸出屏幕 */
+@media (max-width: 429px) { .bar-collect .count { display: none; } }
+@media (max-width: 409px) { .bar-collect .bar-left .btn { padding: 0 12px; } .bar-collect .bar-left .btn > span:not(.ic) { display: none; } }
 .cat-note { margin-left: 6px; font-style: normal; font-weight: 500; opacity: .8; }
 /* 数字对不上的几处 */
 .conflicts { margin-top: 20px; padding: 16px 18px; border-radius: var(--r-xl); background: var(--warn-soft); border: 1px solid var(--warn); }
@@ -266,3 +269,5 @@
 @keyframes enterLeft { from { transform: translateX(-100%); opacity: .7; } to { transform: none; opacity: 1; } }
 @keyframes leavePush { to { transform: translateX(28%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sh-fan-rot, .viewer.sh .sh-bg.soft { transition: none; } }
+.conflicts.nudge { animation: cfNudge .5s ease; }
+@keyframes cfNudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 55% { transform: translateX(4px); } 80% { transform: translateX(-2px); } }

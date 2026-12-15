@@ -12,6 +12,7 @@
 //   hang     不回应（验证超时）
 //   slow     每次识别 2.5 秒（验证进度、心跳、中途离开）
 //   flaky    认到第 3 张时断开连接（验证重试）
+//   v4       给 V4 验收用：第 2 张当成网易云、第 3 张当成微信读书，整理结果里多两条对不上的总数、一对同月的转折、一首两家都记了的歌
 import http from "node:http";
 
 const PORT = Number(process.env.MOCK_PORT || 7070);
@@ -28,7 +29,22 @@ const reply = (res, content) => send(res, 200, { id: "mock", created: Math.floor
 
 const fact = (label, value, unit = null, raw = "") => ({ label, value, unit, raw: raw || `${label} ${value}${unit || ""}` });
 
+// v4 模式下换掉第 2、3 张的平台，并给悦跑圈补一个 6 月
 function recognition(idx, name) {
+  if (mode === "v4") {
+    if (idx === 1)
+      return { index: idx, type: "app_report", platform: "网易云音乐", category: "音乐", period: "2026 年度听歌报告", partial: false,
+        facts: [fact("全年听歌分钟", 8930, "分钟"), fact("听过歌曲", 990, "首")], months: [], items: [{ label: "《New Boy》", sub: "网易云", value: 96, unit: "次" }], places: [], subject: null, usage: null, summary: "网易云音乐年度听歌报告", sensitiveRegions: [] };
+    if (idx === 2)
+      return { index: idx, type: "app_report", platform: "微信读书", category: "阅读", period: "2026 年度阅读报告", partial: false,
+        facts: [fact("全年阅读", 312, "小时")], months: [{ m: 6, value: 46, unit: "小时" }], items: [], places: [], subject: null, usage: null, summary: "微信读书年度阅读报告", sensitiveRegions: [] };
+  }
+  const r = recognitionBase(idx, name);
+  if (mode === "v4" && idx === 3) r.months = [{ m: 6, value: 12, unit: "公里" }];
+  return r;
+}
+
+function recognitionBase(idx, name) {
   const photos = {
     2: { subject: "洱海边的木栈道，清晨，水面有雾", usage: "full", months: [{ m: 4, value: 1, unit: "次" }], summary: "4 月在大理洱海拍的照片" },
     4: { subject: "夜跑的人影，逆光", usage: "thumb", months: [{ m: 10, value: 1, unit: "次" }], summary: "跑步的剪影" },
@@ -68,6 +84,16 @@ const INTEGRATED = {
   warnings: ["有两份报告的统计周期不完整，贺卡上会注明。"],
   photoLinks: [{ image: 2, highlight: "h3", reason: "用户说那张湖是 4 月在大理拍的" }],
 };
+
+// v4 验收用的整理结果：原来的都留着，再加对不上的听歌总数（两家平台）、同月的一对转折、两家都记了的《New Boy》
+const V4_EXTRA = [
+  { id: "h9", category: "音乐", title: "全年听了 8,930 分钟", keyInfo: "8,930 分钟 · 990 首", rawData: "全年听歌分钟 8930；听过歌曲 990", sourceImages: [1], copy: "", standalone: true, issues: [] },
+  { id: "h7", category: "运动", title: "6 月跑得最少", keyInfo: "12 公里 · 全年最低", rawData: "6 月 12 公里，全年最低", sourceImages: [3], copy: "", standalone: true, issues: [] },
+  { id: "h8", category: "阅读", title: "6 月读得最多", keyInfo: "46 小时 · 全年最高", rawData: "6 月 46 小时，全年最高", sourceImages: [2], copy: "", standalone: true, issues: [] },
+  { id: "h10", category: "音乐", title: "《New Boy》听了 141 次", keyInfo: "声浪音乐 · 循环第二多", rawData: "《New Boy》 141 次", sourceImages: [0], copy: "", standalone: true, issues: [] },
+  { id: "h11", category: "音乐", title: "《New Boy》也在年度歌单里", keyInfo: "网易云音乐 · 96 次", rawData: "《New Boy》 96 次", sourceImages: [1], copy: "", standalone: true, issues: [] },
+];
+const INTEGRATED_V4 = { ...INTEGRATED, highlights: [...INTEGRATED.highlights, ...V4_EXTRA] };
 
 const P = { paper: "#F3EEE4", ink: "#1B1A18", accent: "#D8402C" };
 const R = { paper: "#161311", ink: "#F6F1E8", accent: "#E0342A" };
@@ -149,7 +175,7 @@ const server = http.createServer((req, res) => {
         if (entry.smallImage) return send(res, 400, { error: { code: "1210", message: "图片解析失败" } });
         return reply(res, JSON.stringify(recognition(entry.idx, "")));
       }
-      if (kind === "integrate") return reply(res, "```json\n" + JSON.stringify(INTEGRATED) + "\n```");
+      if (kind === "integrate") return reply(res, "```json\n" + JSON.stringify(mode === "v4" ? INTEGRATED_V4 : INTEGRATED) + "\n```");
       if (kind === "design") return reply(res, JSON.stringify(DESIGN));
       if (kind === "outline") {
         // 大纲：沿用整套方案里的卡，idea 用它的标题，单张那一步按标题找回同一张

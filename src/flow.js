@@ -183,8 +183,8 @@ export function mountCollect(opts = {}) {
     ),
     h(
       "div",
-      { class: "sticky-bar" },
-      h("div", { class: "bar-left" }, h("button", { class: "btn btn-ghost", type: "button", onclick: () => go("home") }, icon("back", 16), h("span", { text: "回首页" })), state.images.length ? h("button", { class: "btn btn-ghost", type: "button", onclick: clearAll }, h("span", { text: "清空" })) : null),
+      { class: "sticky-bar bar-collect" },
+      h("div", { class: "bar-left" }, h("button", { class: "btn btn-ghost", type: "button", "aria-label": "回首页", onclick: () => go("home") }, icon("back", 16), h("span", { text: "回首页" })), state.images.length ? h("button", { class: "btn btn-ghost", type: "button", "aria-label": "清空", onclick: clearAll }, icon("trash", 16), h("span", { text: "清空" })) : null),
       count,
       goBtn,
     ),
@@ -472,26 +472,29 @@ function makeWarnings(list) {
   const lis = list.map((w, i) => h("li", { hidden: i > 1 ? "" : null }, icon("warn", 16), h("span", { text: w })));
   const more = h("li", { class: "warn-more" });
   more.append(h("button", { type: "button", onclick: () => { lis.forEach((li, i) => i > 1 && li.removeAttribute("hidden")); more.remove(); } }, `还有 ${list.length - 2} 条提醒`));
-  return h("ul", { class: "warnings" }, ...lis, more);
+  return h("ul", { class: "warnings" }, ...lis, ...(list.length > 2 ? [more] : []));
 }
 
-// 几处数字对不上：同一个类别的两条记录标题一样、数字不同。请本人选一条，另一条不再采用
+// 几处数字对不上：同一个类别的两条记录标题一样、数字不同。请本人选一条，另一条不再采用。
+// 几条都还采用着时不替本人选（单选框空着）；只有一条在采用就显示那一条
 function conflictBlock(groups, rerender) {
   const sec = h("section", { class: "conflicts" }, h("h3", { class: "sec-title", text: "有几处数字对不上，请选一条" }), h("p", { class: "sec-sub", text: "多半是两张截图统计的时间不一样。你选的那条会用在贺卡里。" }));
   const list = h("ul", { class: "conflict-list" });
+  sec.unresolved = () => groups.some((g) => g.filter((x) => x.include !== false).length > 1);
   const draw = () => {
     list.replaceChildren(
-      ...groups.map((g) =>
-        h(
+      ...groups.map((g) => {
+        const on = g.filter((x) => x.include !== false);
+        return h(
           "li",
           { class: "conflict" },
           h("div", { class: "cf-opts", role: "radiogroup", "aria-label": "采用哪一条" },
             ...g.map((hl) =>
               h("label", { class: "q-opt compact" },
-                h("input", { type: "radio", name: `cf-${g[0].id}`, checked: hl.include !== false ? "" : null, onchange: () => { for (const x of g) x.include = x === hl; draw(); rerender(); } }),
+                h("input", { type: "radio", name: `cf-${g[0].id}`, checked: on.length === 1 && on[0] === hl ? "" : null, onchange: () => { for (const x of g) x.include = x === hl; draw(); rerender(); } }),
                 h("i"), h("span", null, h("b", { text: hl.title }), hl.keyInfo ? h("em", { text: hl.keyInfo }) : null)))),
-        ),
-      ),
+        );
+      }),
     );
     sec.hidden = false;
   };
@@ -507,6 +510,7 @@ export function mountHighlights() {
   const goBtn = button(a.demo ? "没问题，继续" : "继续", { variant: "primary", size: "lg", icon: "spark", onClick: submit });
   const count = h("span", { class: "count" });
   const conflicts = findConflicts(a.highlights || []);
+  const conflictSec = conflicts.length ? conflictBlock(conflicts, () => renderList()) : null;
   const el = h(
     "div",
     { class: "page highlights" },
@@ -522,7 +526,7 @@ export function mountHighlights() {
       ),
       a.demo ? h("p", { class: "inline-note", role: "note" }, icon("image", 16), h("span", { text: "示例：下面是一套虚构的记录，用来走通整个流程，不会写进你的历年档案。" })) : null,
       makeWarnings(a.warnings || []),
-      conflicts.length ? conflictBlock(conflicts, () => renderList()) : null,
+      conflictSec,
       list,
       a.connections?.length
         ? h(
@@ -626,6 +630,14 @@ export function mountHighlights() {
     });
   }
   function submit() {
+    // 对不上的几处还没选：先请本人选，带着两个数往下走，贺卡上的数字就没有准数了
+    if (conflictSec?.unresolved()) {
+      conflictSec.scrollIntoView({ behavior: "smooth", block: "center" });
+      conflictSec.classList.remove("nudge");
+      void conflictSec.offsetWidth;
+      conflictSec.classList.add("nudge");
+      return toast("有几处数字对不上，先选一条再继续", { type: "error", ms: 4200 });
+    }
     const n = a.highlights.filter((x) => x.include !== false).length;
     if (!n) return;
     // 设计之前先在本机出几道题：答案会改变人格卡和来年推荐，不多发一个请求

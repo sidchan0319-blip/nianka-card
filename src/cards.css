@@ -402,7 +402,7 @@
 
 /* ---------- 年度概览 ---------- */
 .l-overview .theme { margin-top: 22px; font-size: 40px; }
-.ov-list { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 6px; }
+.ov-list { list-style: none; margin: 20px 0 0; padding: 0; flex: 1; min-height: 0; display: grid; align-content: center; gap: 6px; }
 .ov-row { display: grid; grid-template-columns: 72px 46px 1fr; align-items: baseline; gap: 10px; padding: 9px 12px 9px 14px; border-radius: 14px; background: var(--ink-06); }
 .ov-row:nth-child(2n) { background: transparent; box-shadow: inset 0 0 0 1px var(--ink-06); }
 .ov-row .k { font-size: 13px; font-weight: 600; color: var(--ink-70); }
@@ -414,24 +414,24 @@
 
 /* ---------- 一条跨 App 的关联：两侧各一张来源卡，中间是对得上的那一样 ---------- */
 .l-link .theme { margin: 22px 0 0; font-size: 44px; }
-.lk-sides { display: grid; grid-template-columns: 1fr 22px 1fr; align-items: stretch; gap: 8px; margin-top: 26px; }
-.lk-side { position: relative; display: grid; align-content: start; gap: 6px; min-width: 0; padding: 14px 14px 13px; border-radius: 20px; background: var(--ink-06); text-align: left; font: inherit; color: inherit; border: 0; }
+.lk-sides { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 22px 1fr; align-items: stretch; gap: 8px; margin-top: 24px; margin-bottom: 22px; max-height: 300px; }
+.lk-side { position: relative; display: grid; align-content: center; justify-items: start; gap: 8px; min-width: 0; padding: 18px 16px 17px; border-radius: 20px; background: var(--ink-06); text-align: left; font: inherit; color: inherit; border: 0; }
 button.lk-side { cursor: pointer; -webkit-appearance: none; appearance: none; transition: background .2s; }
 button.lk-side:hover { background: var(--ink-10); }
 .lk-plat { font-family: var(--f-mono); font-size: 10.5px; letter-spacing: .14em; color: var(--accent); }
-.lk-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 16px; font-weight: 600; line-height: 1.35; }
-.lk-raw { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; line-height: 1.45; color: var(--ink-70); }
+.lk-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 19px; font-weight: 600; line-height: 1.35; }
+.lk-raw { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; line-height: 1.45; color: var(--ink-70); }
 .lk-x { align-self: center; font-family: var(--f-mono); font-size: 14px; color: var(--ink-45); text-align: center; }
-.lk-common { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 18px; min-width: 0; }
+.lk-common { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 0; min-width: 0; }
 .lk-cap { font-size: 11px; letter-spacing: .1em; color: var(--ink-45); white-space: nowrap; }
 .lk-common b { min-width: 0; padding: 6px 14px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lk-insight { margin: 16px 0 0; font-size: 16px; line-height: 1.55; color: var(--ink-86); text-align: center; text-wrap: balance; }
-.lk-caution { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink-45); text-align: center; }
-.lk-ask { margin: auto 0 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
+.l-link .lk-insight { margin: 16px 0 0; font-size: 16px; line-height: 1.55; color: var(--ink-86); text-align: center; text-wrap: balance; }
+.l-link .lk-caution { margin: 8px 0 18px; font-size: 12px; line-height: 1.5; color: var(--ink-45); text-align: center; }
+.lk-ask { margin: 12px 0 16px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
 .lk-ask span { font-size: 13px; color: var(--ink-70); margin-right: 4px; }
 .lk-ask button, .lk-edit { appearance: none; -webkit-appearance: none; height: 30px; padding: 0 13px; border: 1.5px solid var(--ink-22); border-radius: 999px; background: var(--paper); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .lk-ask button:hover, .lk-edit:hover { border-color: var(--ink-45); }
-.lk-note { margin: auto 0 0; padding: 12px 14px; border-radius: 16px; background: var(--ink-06); font-size: 14px; line-height: 1.5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.l-link .lk-note { margin: 12px 0 16px; padding: 12px 14px; border-radius: 16px; background: var(--ink-06); font-size: 14px; line-height: 1.5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .lk-note b { color: var(--accent); font-weight: 600; }
 .lk-edit { height: 26px; margin-left: auto; padding: 0 10px; font-size: 12px; }
 
@@ -454,7 +454,7 @@ button.lk-side:hover { background: var(--ink-10); }
 .ps-faint[data-len="12"], .ps-faint[data-len="13"], .ps-faint[data-len="14"], .ps-faint[data-len="15"] { font-size: 60px; }
 .ps-orbit { place-self: center; width: 410px; height: 133px; translate: 0 26px; color: rgba(201,150,47,.6); pointer-events: none; }
 /* 键帽的大小和摆位抄原站（jmti.js 的 PLACE，由 cards.js 换算成 --as / --ax / --ay / --ar） */
-.ps-unit { position: relative; width: min(var(--as), 84%); height: min(var(--as), 94%); translate: var(--ax) var(--ay); }
+.ps-unit { grid-area: auto; position: absolute; left: 50%; top: 50%; width: min(var(--as), 84%); aspect-ratio: 1; max-height: 94%; translate: calc(-50% + var(--ax)) calc(-50% + var(--ay)); } /* 绝对定位钉在舞台中心：高度不够时（两行称号、分享图带依据）键帽跟着舞台缩，不会压到底栏；放在网格里时百分比高度量不准 */
 .ps-art { position: relative; z-index: 2; width: 100%; height: 100%; object-fit: contain; rotate: var(--ar); }
 .ps-shadow { position: absolute; z-index: 1; left: 18%; right: 18%; bottom: 2%; height: 9%; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(20,16,10,.42), rgba(20,16,10,0) 70%); filter: blur(3px); }
 .ps-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1.5px solid var(--ink-14); }

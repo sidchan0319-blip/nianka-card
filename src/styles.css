@@ -243,7 +243,7 @@ textarea.in { resize: vertical; min-height: 44px; }
 .hl-list { display: grid; gap: 12px; }
 .hli { display: grid; grid-template-columns: 26px 1fr; gap: 14px; padding: 18px 18px 16px; border-radius: var(--r-xl); background: var(--bg-2); border: 1px solid var(--line); transition: opacity .3s, border-color .3s, transform .4s var(--spring); animation: thumbIn .5s var(--spring) both; }
 .hli.off { opacity: .48; }
-.hl-body { display: grid; gap: 10px; min-width: 0; }
+.hl-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 .hl-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px; }
 .cat { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--bg-4); font-size: 12px; font-weight: 600; color: var(--fg-2); white-space: nowrap; }
 .srcs { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
@@ -251,7 +251,7 @@ textarea.in { resize: vertical; min-height: 44px; }
 .srcs-th:first-child { margin-left: 0; }
 .srcs-th img { width: 100%; height: 100%; object-fit: cover; }
 .srcs-n { margin-left: 6px; font-size: 12px; color: var(--fg-2); }
-.hl-title, .hl-copy { width: 100%; padding: 8px 12px; border: 1px solid transparent; border-radius: var(--r-s); background: transparent; color: var(--fg); transition: background .2s, border-color .2s; }
+.hl-title, .hl-copy { width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid transparent; border-radius: var(--r-s); background: transparent; color: var(--fg); transition: background .2s, border-color .2s; }
 .hl-title { font-size: 18px; font-weight: 650; letter-spacing: -.015em; line-height: 1.35; resize: none; overflow: hidden; }
 .hl-copy { font-size: 15.5px; line-height: 1.55; color: var(--fg); resize: none; overflow: hidden; }
 .hl-title:hover, .hl-copy:hover { background: rgba(255,255,255,.04); }
@@ -483,7 +483,7 @@ textarea.in { resize: vertical; min-height: 44px; }
 .why-votes li.in .why-dot { background: var(--accent-hi); }
 .why-votes b { font-family: var(--mono); font-size: 12px; font-weight: 500; white-space: nowrap; }
 .why-votes em { font-style: normal; font-size: 12px; color: var(--fg-3); text-align: right; }
-.why-votes li.sum { grid-template-columns: 1fr; margin-top: 4px; font-size: 12.5px; }
+.why-votes li.why-sum { grid-template-columns: 1fr; margin-top: 4px; font-size: 12.5px; }
 
 /* ---------- JMTI 人格图鉴：用年卡现有的纸色、字体和圆角 ---------- */
 .gal { display: grid; gap: 18px; }
@@ -491,7 +491,7 @@ textarea.in { resize: vertical; min-height: 44px; }
 .gal-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .gal-card { position: relative; width: 100%; display: grid; justify-items: center; gap: 4px; padding: 14px 12px 12px; border-radius: var(--r-l); border: 1px solid var(--line); background: #f3eee4; color: #1b1a18; font: inherit; text-align: center; cursor: pointer; transition: transform .35s var(--spring), box-shadow .3s; }
 .gal-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0,0,0,.28); }
-.gal-item.mine .gal-card { border-color: rgba(217,162,74,.7); box-shadow: inset 0 0 0 1px rgba(217,162,74,.5); }
+.gal-item.is-mine .gal-card { border-color: rgba(217,162,74,.7); box-shadow: inset 0 0 0 1px rgba(217,162,74,.5); }
 .gal-art { display: flex; justify-content: center; width: 100%; height: 104px; }
 .gal-art img { width: auto; height: 100%; object-fit: contain; }
 .gal-art img + img { margin-left: -18px; }

@@ -7,7 +7,7 @@ import { EXPORT_PX, FIELDS, LAYOUTS, LAYOUT_LABEL, LOCAL_LAYOUTS, setYear } from
 import { RULE_TEXT, KEYS, gallery } from "./keycap.js";
 import { ART } from "./jmti.js";
 import { obtainedCodes } from "./profile.js";
-import { applyLocal } from "./flow.js";
+import { applyLocal, openAnswerSheet } from "./flow.js";
 import { design, credit } from "./api.js";
 import { openExport, cardBlob, shareBlob, shareCard, fileStem, saveImage } from "./export.js";
 import { mountMotion } from "./motion.js";
@@ -206,7 +206,7 @@ export function mountViewer(opts = {}) {
               story.hidden = was;
             };
             const li = h(
-              "li", { class: `gal-item${it.mine ? " mine" : ""}`, "data-code": it.code },
+              "li", { class: `gal-item${it.mine ? " is-mine" : ""}`, "data-code": it.code },
               h("button", { type: "button", class: "gal-card", "data-dent": "", onclick: open, "aria-expanded": "false" },
                 h("span", { class: "gal-art" }, ...it.keys.map((k) => h("img", { src: `assets/jmti/${ART[k]}.webp`, alt: "", loading: "lazy", decoding: "async", draggable: "false" }))),
                 h("span", { class: "gal-key", text: it.keyName }),
@@ -246,7 +246,7 @@ export function mountViewer(opts = {}) {
         !(p.evidence || []).length ? h("p", { class: "fine", text: "这次只有图鉴里的短评，没有能单独列出的依据。" }) : null),
       h("div", { class: "why-sec" }, h("b", { text: "怎么算的" }), h("p", { class: "fine", text: RULE_TEXT }),
         h("ul", { class: "why-votes" }, ...rows.map((r) => h("li", { class: r.in ? "in" : "" }, h("i", { class: "why-dot" }), h("b", { text: r.key }), h("span", { text: KEYS[r.key] || "" }), h("em", { text: `${r.n} 票 · ${r.src.map((x) => SRC[x]).join("、")}` }))),
-          h("li", { class: "sum" }, h("span", { text: `取前三格：${p.top.join("、")}` })))),
+          h("li", { class: "why-sum" }, h("span", { text: `取前三格：${p.top.join("、")}` })))),
     );
     let ws;
     ws = sheet({ title: "为什么是这颗键？", className: "sheet-why", body, actions: [button("查看图鉴", { onClick: () => gallerySheet(p.code) }), button("重播揭晓", { onClick: () => { ws.close(); turn.replay(idx); } }), button("改答", { variant: "primary", onClick: () => { ws.close(); reanswer(); } })] });
@@ -272,7 +272,7 @@ export function mountViewer(opts = {}) {
     const d = e.detail || {};
     if (d.id && !d.yes && !d.no && !d.edit) return showSources([d.id]);
     if (d.no) {
-      state.linkNotes = { ...state.linkNotes, [spec.linkId]: { yes: false, note: "" } };
+      state.linkNotes = { ...state.linkNotes, [spec.linkId]: { yes: false, text: "" } };
       applyLocal();
       return go("viewer", { index: cardIdx() });
     }
@@ -283,7 +283,7 @@ export function mountViewer(opts = {}) {
         title: "这两件事有关系吗？",
         subtitle: "写一句你自己的说法，会以「本人补充」出现在这张卡上。不写也行。",
         body: h("label", { class: "field" }, h("span", { class: "field-label", text: "你的说法" }), input),
-        actions: [button("取消", { onClick: () => ls.close() }), button("只是碰巧", { onClick: () => { state.linkNotes = { ...state.linkNotes, [spec.linkId]: { yes: false, note: "" } }; ls.close(); applyLocal(); go("viewer", { index: cardIdx() }); } }), button("有关系，记下", { variant: "primary", onClick: () => { state.linkNotes = { ...state.linkNotes, [spec.linkId]: { yes: true, note: input.value.trim() } }; ls.close(); applyLocal(); go("viewer", { index: cardIdx() }); } })],
+        actions: [button("取消", { onClick: () => ls.close() }), button("只是碰巧", { onClick: () => { state.linkNotes = { ...state.linkNotes, [spec.linkId]: { yes: false, text: "" } }; ls.close(); applyLocal(); go("viewer", { index: cardIdx() }); } }), button("有关系，记下", { variant: "primary", onClick: () => { state.linkNotes = { ...state.linkNotes, [spec.linkId]: { yes: true, text: input.value.trim() } }; ls.close(); applyLocal(); go("viewer", { index: cardIdx() }); } })],
       });
       setTimeout(() => input.focus(), 480);
     }

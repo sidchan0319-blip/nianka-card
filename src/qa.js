@@ -285,11 +285,14 @@ export function findLinks(a = {}) {
     const sources = hls.filter((x) => (x.sourceImages || []).some((i) => idx.includes(Number(i)))).map((x) => x.id);
     const evidence = [...new Set([...ids, ...sources])];
     if (evidence.length < 2) return;
-    // 两侧各取一条，尽量分别出自两家平台
-    const byPlat = (p) => hls.filter((x) => evidence.includes(x.id) && platformsOf(x.sourceImages || []).includes(p));
-    const A = byPlat(platforms[0])[0], B = byPlat(platforms[1]).find((x) => x !== A);
-    const sides = A && B ? [A, B] : hls.filter((x) => evidence.includes(x.id)).slice(0, 2);
-    if (sides.length < 2) return;
+    // 两侧各取一条，必须分别出自两家平台：缺了任何一侧，这条联系就只剩单平台的记录，不成立
+    const sideOf = (p) => {
+      const mine = hls.filter((x) => evidence.includes(x.id) && platformsOf(x.sourceImages || []).includes(p));
+      return mine.find((x) => ids.includes(x.id)) || mine[0];
+    };
+    const A = sideOf(platforms[0]), B = sideOf(platforms[1]);
+    if (!A || !B || A === B) return;
+    const sides = [A, B];
     out.push({ id: `l${out.length + 1}`, kind, weight, label, who, platforms, evidence, sides });
   };
   for (const kind of KINDS) for (const w of seenWorks(a, kind)) if (w.platforms.length >= 2 && w.title) push("work", w.title, w.creator, 7);
